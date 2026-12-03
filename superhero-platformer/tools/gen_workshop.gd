@@ -33,6 +33,8 @@ func _initialize() -> void:
 	var tileset: TileSet = load("res://assets/greybox/tileset.tres")
 	level_root = Node2D.new()
 	level_root.name = "Workshop"
+	# The Level script spawns the hero, camera, HUD and pause menu at run time.
+	level_root.set_script(load("res://src/level/level.gd"))
 
 	var bg := TileMapLayer.new()
 	bg.name = "Background"
@@ -188,16 +190,10 @@ func _support() -> void:
 	alert.set(&"running", false)
 	level_root.add_child(alert)
 
-	var player := _spawn("res://src/player.tscn", "Player", Vector2(4 * T, FLOOR_ROW * T))
-	var cam := Camera2D.new()
-	cam.name = "RoomCamera"
-	cam.set_script(load("res://src/room_camera.gd"))
-	cam.set(&"target", player)
-	level_root.add_child(cam)
-
-	var hud := (load("res://src/ui/hud.tscn") as PackedScene).instantiate()
-	hud.name = "HUD"
-	level_root.add_child(hud)
+	var spawn := Marker2D.new()
+	spawn.name = "PlayerSpawn"
+	spawn.position = Vector2(4 * T, FLOOR_ROW * T)
+	level_root.add_child(spawn)
 
 
 func _spawn(path: String, base_name: String, at: Vector2, props := {}) -> Node2D:

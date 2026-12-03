@@ -1,13 +1,16 @@
 extends Node
-## Counts the civilians in a level and keeps the stage's letters.
+## Counts the civilians in a level: saved, lost, and still waiting.
 ##
-## Drop one into a level; it finds every Civilian by itself. The HUD reads it,
-## and later a save system can read the same numbers to decide what carries
-## over between stages.
+## The Level makes one if the scene doesn't have it; either way it finds every
+## Civilian by itself. The HUD reads it, the StageGoal turns its numbers into
+## hero / neutral / dark, and GameState keeps the best record per stage.
+##
+## Rescues give nothing mechanical -- no upgrade, no letter. Those live in
+## UpgradeCaches, so the hero path is a choice rather than the strong build.
 
 signal changed(saved: int, total: int, lost: int)
-## A named survivor was rescued -- they hand over the stage's letter.
-signal letter_found(letter: String, who: String)
+## A named survivor was rescued. The HUD says who.
+signal survivor_rescued(who: String)
 
 ## How a run through this stage is counted when you reach the exit. See
 ## docs/three-paths.md.
@@ -17,15 +20,12 @@ enum Outcome { HERO, NEUTRAL, DARK }
 ## in between is neutral, including walking past everyone without a scratch.
 @export_range(0.1, 1.0, 0.05) var dark_share := 0.5
 
-## Which stage this is, for the save file.
+## Which stage this is, for the save file. The Level sets it from its own.
 @export var stage_id: StringName = &"greybox"
-## Earned by getting everyone out alive. The reward for the harder path.
-@export var clean_sweep_rewards: Array[Upgrade] = []
 
 var total := 0
 var saved := 0
 var lost := 0
-var letters: Array[String] = []
 
 
 func _ready() -> void:
@@ -52,18 +52,8 @@ func _gather() -> void:
 
 func _on_rescued(civilian: Civilian) -> void:
 	saved += 1
-	var state := _state()
-	if civilian.letter != "" and not letters.has(civilian.letter):
-		letters.append(civilian.letter)
-		letter_found.emit(civilian.letter, civilian.display_name)
-		if state:
-			state.collect_letter(civilian.letter)
-	if state and civilian.upgrade:
-		state.unlock(civilian.upgrade)
-	# Everyone out alive earns the clean sweep.
-	if saved >= total and lost == 0 and state:
-		for reward in clean_sweep_rewards:
-			state.unlock(reward)
+	if civilian.display_name != "":
+		survivor_rescued.emit(civilian.display_name)
 	_publish()
 
 

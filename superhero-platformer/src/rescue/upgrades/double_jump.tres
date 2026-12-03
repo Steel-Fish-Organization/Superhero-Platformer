@@ -6,6 +6,6 @@
 script = ExtResource("1_u")
 id = &"double_jump"
 display_name = "Second Wind"
-blurb = "Juno got you off the ground once. Now you can do it twice."
+blurb = "Spring heels. Jump again in mid-air."
 player_properties = {}
 abilities = Array[StringName]([&"double_jump"])

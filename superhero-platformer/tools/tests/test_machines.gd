@@ -31,9 +31,10 @@ func check(name: String, ok: bool, detail := "") -> void:
 
 
 func _initialize() -> void:
+	GameTest.keep_saves_safe(self)
 	level = load(LEVEL).instantiate()
 	root.add_child(level)
-	player = level.get_node("Player1")
+
 	latch = level.get_node("HookSwitch1")
 	deadman = level.get_node("HookSwitch2")
 	lift = level.get_node("MovingPlatform1")
@@ -55,6 +56,9 @@ func let_go() -> void:
 
 func _physics_process(_delta: float) -> bool:
 	frame += 1
+	if frame == 1:
+		# The Level spawns the hero in its _ready, after _initialize.
+		player = level.get_node("Player")
 	match frame:
 		2:
 			check("the workshop has a switch on each channel",

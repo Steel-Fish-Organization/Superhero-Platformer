@@ -13,17 +13,10 @@
 [ext_resource type="Script" path="res://src/checkpoint.gd" id="11_605u1"]
 [ext_resource type="Script" path="res://src/rescue/rescue_tracker.gd" id="12_csw5o"]
 [ext_resource type="Script" path="res://src/rescue/alert.gd" id="13_b2ofx"]
-[ext_resource type="PackedScene" path="res://src/player.tscn" id="14_8187u"]
-[ext_resource type="Script" path="res://src/player.gd" id="15_f61fx"]
-[ext_resource type="Script" path="res://src/weapon.gd" id="16_rpsdi"]
-[ext_resource type="Resource" path="res://src/weapons/pulse.tres" id="17_m0evr"]
-[ext_resource type="Resource" path="res://src/weapons/bomb.tres" id="18_xqykc"]
-[ext_resource type="Resource" path="res://src/weapons/ricochet.tres" id="19_i7edi"]
-[ext_resource type="Script" path="res://src/room_camera.gd" id="20_lgcji"]
-[ext_resource type="PackedScene" path="res://src/ui/hud.tscn" id="21_lfo40"]
-[ext_resource type="Script" path="res://src/ui/hud.gd" id="22_44t70"]
+[ext_resource type="Script" path="res://src/level/level.gd" id="lvl_script"]
 
 [node name="Rooftops" type="Node2D"]
+script = ExtResource("lvl_script")
 
 [node name="Background" type="TileMapLayer" parent="."]
 z_index = -10
@@ -123,16 +116,6 @@ stage_id = &"rooftops"
 [node name="Alert" type="Node" parent="."]
 script = ExtResource("13_b2ofx")
 
-[node name="Player13" type="CharacterBody2D" parent="." instance=ExtResource("14_8187u")]
+
+[node name="PlayerSpawn" type="Marker2D" parent="."]
 position = Vector2(36, 192)
-collision_layer = 2
-script = ExtResource("15_f61fx")
-weapons = Array[ExtResource("16_rpsdi")]([ExtResource("17_m0evr"), ExtResource("18_xqykc"), ExtResource("19_i7edi")])
-
-[node name="RoomCamera" type="Camera2D" parent="." node_paths=PackedStringArray("target")]
-script = ExtResource("20_lgcji")
-target = NodePath("../Player13")
-
-[node name="HUD" type="CanvasLayer" parent="." instance=ExtResource("21_lfo40")]
-layer = 10
-script = ExtResource("22_44t70")

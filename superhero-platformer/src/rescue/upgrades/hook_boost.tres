@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_u")
 id = &"hook_boost"
-display_name = "Swing Training"
-blurb = "Everyone out alive. You launch off hooks and ledges harder than you used to."
+display_name = "Grapple Gloves"
+blurb = "Weighted grapple gloves. You launch off hooks and ledges harder."
 player_properties = {}
 abilities = Array[StringName]([&"hook_boost"])

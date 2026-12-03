@@ -27,10 +27,28 @@ var _held: Array[StringName] = []
 
 
 func _initialize() -> void:
+	keep_saves_safe(self)
 	level = load(LEVEL).instantiate()
 	root.add_child(level)
-	player = level.get_node("Player")
-	camera = level.get_node("RoomCamera")
+
+
+## Points GameState at a throwaway file with autosave off, so no suite ever
+## writes over the real progress.json. Runs before the autoload's _ready, so it
+## also loads from the throwaway file rather than the player's save.
+static func keep_saves_safe(tree: SceneTree) -> void:
+	var state := tree.root.get_node_or_null(^"GameState")
+	if state:
+		state.save_path = "user://test_progress.json"
+		state.autosave = false
+		state.reset(true)
+
+
+## The hero, camera and the rest are spawned by the Level in its _ready, which
+## hasn't run yet during _initialize. Every suite gets them from here, on the
+## first frame.
+func _find_level_nodes() -> void:
+	player = level.get_node_or_null(^"Player") as CharacterBody2D
+	camera = level.get_node_or_null(^"RoomCamera") as Camera2D
 
 
 ## Override for suite setup. Runs on the first physics frame, not in
@@ -48,6 +66,7 @@ func step(_frame: int) -> bool:
 func _physics_process(_delta: float) -> bool:
 	frame += 1
 	if frame == 1:
+		_find_level_nodes()
 		# Suites drive one level by hand. A goal that travelled to the next stage
 		# would swap the scene out from under them mid-run.
 		for goal in get_nodes_in_group(&"stage_goal"):

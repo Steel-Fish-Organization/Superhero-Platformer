@@ -22,6 +22,7 @@ func _initialize() -> void:
 	router = root.get_node_or_null(^"SceneRouter")
 	if state:
 		state.save_path = "user://smoke_route.json"
+		state.autosave = false
 		state.reset(true)
 
 

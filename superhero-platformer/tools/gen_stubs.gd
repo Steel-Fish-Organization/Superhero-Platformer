@@ -44,6 +44,8 @@ func _build(id: StringName, display_name: String) -> void:
 	var tileset: TileSet = load("res://assets/greybox/tileset.tres")
 	root_node = Node2D.new()
 	root_node.name = String(id).to_pascal_case()
+	# The Level script spawns the hero, camera, HUD and pause menu at run time.
+	root_node.set_script(load("res://src/level/level.gd"))
 
 	var bg := TileMapLayer.new()
 	bg.name = "Background"
@@ -76,9 +78,10 @@ func _build(id: StringName, display_name: String) -> void:
 	_add("res://src/checkpoint.tscn", "Checkpoint", 6)
 	_rescue_nodes(id)
 
-	var player := _add("res://src/player.tscn", "Player", 4)
-	_camera(player)
-	_hud()
+	var spawn := Marker2D.new()
+	spawn.name = "PlayerSpawn"
+	spawn.position = Vector2(4 * T + T * 0.5, FLOOR_ROW * T)
+	root_node.add_child(spawn)
 
 	_assign_owner(root_node, root_node)
 	var packed := PackedScene.new()
@@ -163,20 +166,6 @@ func _rescue_nodes(id: StringName) -> void:
 	alert.name = "Alert"
 	alert.set_script(load("res://src/rescue/alert.gd"))
 	root_node.add_child(alert)
-
-
-func _camera(player: Node2D) -> void:
-	var cam := Camera2D.new()
-	cam.name = "RoomCamera"
-	cam.set_script(load("res://src/room_camera.gd"))
-	cam.set(&"target", player)
-	root_node.add_child(cam)
-
-
-func _hud() -> void:
-	var hud := (load("res://src/ui/hud.tscn") as PackedScene).instantiate()
-	hud.name = "HUD"
-	root_node.add_child(hud)
 
 
 func _assign_owner(node: Node, scene_root: Node) -> void:

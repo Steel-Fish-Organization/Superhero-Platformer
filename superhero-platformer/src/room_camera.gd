@@ -68,7 +68,11 @@ func _physics_process(_delta: float) -> void:
 	# Not in any room. Below the current one means a pit; otherwise just hold
 	# the camera still and let him walk back in.
 	if current and target.global_position.y > current.rect().end.y + pit_margin:
-		if target.has_method(&"respawn"):
+		# A pit costs a life, like any other death. The respawned signal snaps
+		# the camera back to wherever the hero reappears.
+		if target.has_method(&"fall_into_pit"):
+			target.call(&"fall_into_pit")
+		elif target.has_method(&"respawn"):
 			target.call(&"respawn")
 			_enter(_room_at(target.global_position), true)
 	_follow()

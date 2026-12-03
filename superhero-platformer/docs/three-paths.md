@@ -4,9 +4,17 @@ How many people you get out of a stage decides where you go next: hero, neutral
 or dark, worked out at the exit, Shadow the Hedgehog style.
 
 **Status:** M1, M2 and M3 are built — the outcome rule, the exit, the objectives
-panel, the stage graph, the router and per-path populations. What's left is
-endings, content and the two jobs in [§11](#11-everything-still-to-do), which
-also lists every stage and system still outstanding.
+panel, the stage graph, the router and per-path populations. The two jobs that
+blocked content (the upgrade/cache split and the level contract) are done too.
+What's left is endings, bosses and content; [§11](#11-everything-still-to-do)
+lists every stage and system still outstanding. The Mega Man-style loop around
+all this — lives, drops, weapon energy, pause — is in
+[gameplay-loop.md](gameplay-loop.md).
+
+**Decided (Nov 2026):** hero stays strict (`saved == total`); a run stays at the
+reduced four stages; the prototype gets a short neutral stage of its own;
+weapons follow the Darkwing Duck model (main gun + one special from canisters,
+see [gameplay-loop.md](gameplay-loop.md)).
 
 This file is the canonical copy. There's a formatted version at
 <https://claude.ai/artifact/GYPDRgz3g2tnVYUiH7xNNa> that will drift; trust this one.
@@ -99,11 +107,14 @@ that share nothing but the `Upgrade` resource format.
 | How | touch to collect, hidden off the critical path | interact to free, danger clock, counted |
 | Gives | an ability, a stat, or a letter | nothing mechanical — the branch *is* the reward |
 | Feels like | Mega Man's heart tanks | the point of the game |
-| Scene | `src/items/upgrade_cache.tscn` (new; the reference branch's `pickup.gd` is most of it) | `src/rescue/civilian.tscn` (exists) |
+| Scene | `src/items/upgrade_cache.tscn` (**built**) | `src/rescue/civilian.tscn` |
 
-What changes in the current code is small: `Civilian` loses its `upgrade` and
-`letter` exports, and those move to the cache scene. The tracker, `GameState`,
-`apply_upgrades()` and the save file all stay as they are.
+**Done.** `Civilian` has no `upgrade` or `letter` any more, and the tracker's
+clean-sweep reward is gone too — it made the hero path the strong build, which
+is exactly what this section argues against. A cache holds an upgrade, a letter,
+or both; once everything in it is yours it doesn't appear again. The greybox's
+six caches sit where the old rewards were earned, each a jump from a hook or a
+pillar top. Upgrade blurbs no longer credit the civilians.
 
 **Named survivors still matter — they just pay in story, not power.** Ada can
 still be the engineer you remember; she unlocks a scene, a line of dialogue on
@@ -250,14 +261,19 @@ to five or six endings by majority, with the final act weighted heaviest.
 Every level is interchangeable, because the router has to be able to load any of
 them the same way. The contract:
 
+**Built** — `src/level/level.gd`. Every level now follows it.
+
 | Every level scene has | Why |
 | --- | --- |
-| a `Level` root script | the router talks to this and nothing else |
-| a `PlayerSpawn` marker | the router spawns the player, the scene doesn't own them |
+| a `Level` root script (`src/level/level.gd`) | spawns the hero, camera, HUD and pause menu; owns lives and the reset on death |
+| a `PlayerSpawn` marker | where the Level puts the hero; the scene doesn't own them |
 | one or more `StageGoal` exits | ends the stage and reports the outcome |
-| a `RescueTracker` | counts the civilians in it |
-| an `Alert` | the stage's own clock |
-| `Pop_H` / `Pop_N` / `Pop_D` groups (optional) | per-path population, M3 onward |
+| a `RescueTracker` and `Alert` (optional) | the Level makes default ones if they're missing, and sets the tracker's `stage_id` |
+| `Pop_Hero` / `Pop_Dark` / … groups (optional) | per-path population, M3 onward |
+
+`stage_id` defaults to the scene's file name, and the Level has an optional
+`music` stream. A level that really needs a hand-placed camera or tracker can
+still have one — the Level uses whatever is already there.
 
 Levels never reference each other. A level knows its own `stage_id` and nothing
 about what comes next — the graph owns that. This is what lets the team build
@@ -360,15 +376,11 @@ The greybox, counted three ways:
 
 ### Two jobs before real content
 
-**The upgrade/cache split (§4).** Civilians still carry `upgrade` and `letter`;
-there's no cache scene. Until that's split, upgrades can't be spread across the
-three paths, so the hero route holds all the power and the branch isn't a real
-choice. Small now, painful once seven levels have content placed in them.
-
-**The level contract (§8).** Every level — the greybox and all seven stubs —
-embeds its own Player, camera and HUD, copied from the greybox. A `Level` root
-script with a `PlayerSpawn` marker would own that once. Twenty levels repeating
-it is twenty places to edit when any of it changes.
+Both **done**. The upgrade/cache split is in §4, the level contract in §8.
+Every level (the greybox, the hook greybox, the workshop and all seven stubs)
+was migrated, and `tools/gen_level.gd`, `gen_stubs.gd` and `gen_workshop.gd`
+now generate the new layout. `levels/greyboxHooks.tscn` got the contract but no
+caches: its tiles are mid-rebuild, so caches are left for whoever's rebuilding it.
 
 ### Stages
 
@@ -396,17 +408,17 @@ Ordered roughly by how much the design above depends on them.
 | System | Why it matters | Notes |
 | --- | --- | --- |
 | **Bosses** | every act needs one, and the alert level is supposed to make them harder | `reference/full-framework` has `boss.gd`, `boss_arena.gd` and a finished boss to borrow |
-| **Upgrade caches** | §4; the balance of the three paths | reference `pickup.gd` is most of one |
-| **Hazards** | the third way civilians die (§2), and level variety | reference has `hazard.gd` |
+| **Upgrade caches** | **built** — §4 | `src/items/upgrade_cache.tscn` |
+| **Hazards** | **built** — spikes, fire and electric, optionally on a cycle; they kill civilians too (`Cause.HAZARD`) | `src/level/hazard.tscn` |
 | **Endings** | M4; what the path history is *for* | reference has `ending.gd` |
-| **Menus, pause, game over** | a game you can start and lose | reference has all three |
+| **Menus, pause, game over** | pause and game over **built** ([gameplay-loop.md](gameplay-loop.md)); title screen still to do | reference has a title screen |
 | **Comic outros** | **built** — see below | `src/cutscenes/`, one script per outcome |
 | **Save slots** | one save file today, no file select | reference has `save_system.gd` with three slots |
-| **Lives and continues** | death currently just respawns you at a checkpoint | |
+| **Lives and continues** | **built** — [gameplay-loop.md](gameplay-loop.md) | |
 | **Stage select** | branching may not want one at all — the graph decides where you go | decide before building |
 | **Enemies targeting civilians** | would turn dark from neglect into something the villain does | open question in §9 |
 | **A result screen** | the outcome is a HUD banner for two seconds | |
-| **Music** | the audio pack has four tracks sitting unused | |
+| **Music** | `Level.music` plays a looped track; no stage has one assigned yet | four tracks in the audio pack |
 
 ### Added since this plan was written
 
@@ -444,20 +456,12 @@ worth a playtest pass to confirm it's the intended balance.
 
 ### Known rough edges
 
-- Killed enemies don't come back when you respawn at a checkpoint.
 - The run has no end: the citadel's successors are empty, so you stop there.
-- `path_history` grows forever; it needs clearing when a run starts (M4's job).
+- `path_history` is cleared by `GameState.start_new_run()` (game over → RESTART
+  RUN), but nothing else starts a run yet; a title screen should call it.
 - Replaying a stage re-appends to `path_history`, so the ending will read a
   longer history than the run actually was. Same fix.
 - Nothing shows which path you arrived on while you play it — you can only tell
   from who's there.
-- `levels/greybox.tscn` and `tools/gen_level.gd` have diverged: the scene's outro
-  hookup and its 5-second danger clocks exist only in the scene. Running the
-  generator would silently undo both.
-- `tools/tests/test_rescue.gd` fails one check ("only one of them is on a danger
-  timer") because of that same change. The test encodes the old design, not a
-  bug in the game.
-- The `quit` input action added to project.godot isn't read by anything; Escape
-  is handled directly in `GameState`, and only in debug builds.
 - `src/cutscenes/sample_stage_outro.tscn` looks like a scratch copy of the
   greybox outro; worth deleting or marking as the template.

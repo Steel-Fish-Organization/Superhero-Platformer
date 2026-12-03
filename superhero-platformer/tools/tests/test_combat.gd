@@ -12,6 +12,7 @@ const LEDGE := Vector2(796.0, 352.0)
 var shot: Node
 var before := 0
 var turret: Node
+var dead_walker: Node
 
 
 func setup() -> void:
@@ -143,14 +144,24 @@ func step(f: int) -> bool:
 		450:
 			check("an open one does take damage", turret.health < before, "hp=%d" % turret.health)
 
-		# ---- enemies die and leave an explosion --------------------------
+		# ---- enemies die: an explosion, then gone ---------------------------
+		# Animated enemies play a "die" animation with the explosion drawn in;
+		# the rest swap in the explosion effect straight away.
 		460:
-			var walker := node("Walker1")
-			place(walker.global_position + Vector2(-40.0, 0.0))
-			walker.take_damage(99)
+			dead_walker = node("Walker1")
+			place(dead_walker.global_position + Vector2(-40.0, 0.0))
+			dead_walker.take_damage(99)
 		462:
-			check("a dead enemy is gone", node("Walker1") == null)
-			check("and leaves an explosion",
-				level.get_children().any(func(n): return n.name.begins_with("Explosion")))
+			var animated: bool = is_instance_valid(dead_walker) and dead_walker.has_anim(&"die")
+			if animated:
+				check("a dead enemy plays its death animation", dead_walker.animated_sprite.animation == &"die")
+				check("and can't hurt you while it does", dead_walker.get_contact_damage() == 0
+					and dead_walker.collision_layer == 0)
+			else:
+				check("a dead enemy is gone", not is_instance_valid(dead_walker) or dead_walker.is_queued_for_deletion())
+				check("and leaves an explosion",
+					level.get_children().any(func(n): return n.name.begins_with("Explosion")))
+		560:
+			check("once it has played out, the enemy is gone", not is_instance_valid(dead_walker))
 			return true
 	return false

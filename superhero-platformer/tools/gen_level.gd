@@ -47,6 +47,8 @@ func _initialize() -> void:
 
 	level_root = Node2D.new()
 	level_root.name = "Greybox"
+	# The Level script spawns the hero, camera, HUD and pause menu at run time.
+	level_root.set_script(load("res://src/level/level.gd"))
 
 	bg = TileMapLayer.new()
 	bg.name = "Background"
@@ -70,9 +72,9 @@ func _initialize() -> void:
 	_ladders_node()
 	_rooms_node()
 	_rescue_nodes()
-	var player := _player(3, LOW_FLOOR)
-	_camera(player)
-	_hud()
+	_player_spawn(3, LOW_FLOOR)
+	_caches()
+	_canisters()
 
 	_assign_owner(level_root, level_root)
 	var packed := PackedScene.new()
@@ -99,11 +101,11 @@ func _room_a() -> void:
 
 	# slide tunnel: a 2-tile opening, so only a slide gets through
 	_slab(60, 68, LOW_FLOOR - 9, LOW_FLOOR - 3)
-	# someone trapped inside it: slide in, crouch, and interact. He teaches you
-	# the air dash, which is the only way to reach some of what follows.
+	# someone trapped inside it: slide in, crouch, and interact. The air dash
+	# cache sits on the tunnel roof above him.
 	_civilian(64, LOW_FLOOR, {
 		&"display_name": "Dex",
-		&"upgrade": load("res://src/rescue/upgrades/air_dash.tres"),
+		&"danger_time": 5.0,
 	})
 
 	# one-way platforms
@@ -148,12 +150,10 @@ func _room_c() -> void:
 		_hook(112 + i * 6, HIGH_FLOOR - 11)
 	_drone(145, HIGH_FLOOR - 12, 24.0)
 	_checkpoint(116, HIGH_FLOOR)
-	# the stage's named survivor, up on the high one-way platform. She rewires
-	# your buster for you.
+	# the stage's named survivor, up on the high one-way platform.
 	_civilian(152, HIGH_FLOOR - 9, {
 		&"display_name": "Ada",
-		&"letter": "G",
-		&"upgrade": load("res://src/rescue/upgrades/charge_coil.tres"),
+		&"danger_time": 5.0,
 	})
 
 
@@ -181,7 +181,8 @@ func _room_e() -> void:
 	_ground(162, 215, LOW_FLOOR, LOW_BOTTOM)
 	_slab(215, 215, LOW_FLOOR - 14, LOW_FLOOR - 1)      # end wall
 	# the way out, at the far end: touching it settles the run
-	_spawn("res://src/level/stage_goal.tscn", "StageGoal", 213, LOW_FLOOR)
+	_spawn("res://src/level/stage_goal.tscn", "StageGoal", 213, HIGH_FLOOR,
+		{&"outro": "res://src/cutscenes/greybox_outro.tscn"})
 	_checkpoint(165, LOW_FLOOR)
 
 	_spawn("res://src/enemies/walker.tscn", "Walker", 176, LOW_FLOOR)
@@ -322,15 +323,14 @@ func _civilian(x: int, y: int, props := {}) -> void:
 func _populations() -> void:
 	# Arrive as a hero and there's someone else to find, up in the gallery.
 	into = _population("Pop_Hero", ["H"])
-	_civilian(178, HIGH_FLOOR, {&"display_name": "Wen"})
+	_civilian(178, HIGH_FLOOR, {&"display_name": "Wen", &"danger_time": 5.0})
 
 	# Juno is here unless you arrived on a dark run, in which case the clock on
 	# her ran out before you did.
 	into = _population("Pop_HeroNeutral", ["H", "N"], true)
 	_civilian(210, LOW_FLOOR, {
 		&"display_name": "Juno",
-		&"danger_time": 14.0,
-		&"upgrade": load("res://src/rescue/upgrades/double_jump.tres"),
+		&"danger_time": 5.0,
 	})
 
 	# A dark arrival finds the place crawling: more between you and the exit,
@@ -363,11 +363,6 @@ func _rescue_nodes() -> void:
 	tracker.name = "RescueTracker"
 	tracker.set_script(load("res://src/rescue/rescue_tracker.gd"))
 	tracker.set(&"stage_id", &"greybox")
-	var sweep: Array[Upgrade] = [
-		load("res://src/rescue/upgrades/field_medic.tres"),
-		load("res://src/rescue/upgrades/hook_boost.tres"),
-	]
-	tracker.set(&"clean_sweep_rewards", sweep)
 	level_root.add_child(tracker)
 
 	var alert := Node.new()
@@ -376,26 +371,38 @@ func _rescue_nodes() -> void:
 	level_root.add_child(alert)
 
 
-func _hud() -> void:
-	var hud := (load("res://src/ui/hud.tscn") as PackedScene).instantiate()
-	hud.name = "HUD"
-	level_root.add_child(hud)
+## Where the Level script puts the hero. The level itself holds no Player,
+## camera or HUD -- see src/level/level.gd.
+func _player_spawn(x: int, y: int) -> void:
+	var spawn := Marker2D.new()
+	spawn.name = "PlayerSpawn"
+	spawn.position = Vector2(x * T + T * 0.5, y * T)
+	level_root.add_child(spawn)
 
 
-func _player(x: int, y: int) -> Node2D:
-	var p := (load("res://src/player.tscn") as PackedScene).instantiate()
-	p.name = "Player"
-	p.position = Vector2(x * T + T * 0.5, y * T)
-	level_root.add_child(p)
-	return p
-
-
-func _camera(player: Node2D) -> void:
-	var cam := Camera2D.new()
-	cam.name = "RoomCamera"
-	cam.set_script(load("res://src/room_camera.gd"))
-	cam.set(&"target", player)
-	level_root.add_child(cam)
+## Upgrades and the stage letter, hidden off the critical path. Each is placed
+## where a jump from something nearby -- a hook, a pillar top -- just reaches it.
+func _caches() -> void:
+	var holder := Node2D.new()
+	holder.name = "Caches"
+	level_root.add_child(holder)
+	var scene: PackedScene = load("res://src/items/upgrade_cache.tscn")
+	var placed := [
+		["CacheArmor", Vector2(204, 336), "field_medic", ""],      # over the pit, above the hook
+		["CacheLetterG", Vector2(416, 296), "", "G"],              # above the tallest ruler pillar
+		["CacheAirDash", Vector2(516, 360), "air_dash", ""],       # on the slide-tunnel roof
+		["CacheChargeCoil", Vector2(996, 72), "charge_coil", ""],  # over the last of room C's hooks
+		["CacheGrapple", Vector2(1660, 150), "hook_boost", ""],    # high in the gallery
+		["CacheDoubleJump", Vector2(1428, 316), "double_jump", ""],# above room E's first hook
+	]
+	for entry in placed:
+		var cache := scene.instantiate() as Node2D
+		cache.name = entry[0]
+		cache.position = entry[1]
+		if entry[2] != "":
+			cache.set(&"upgrade", load("res://src/rescue/upgrades/%s.tres" % entry[2]))
+		cache.set(&"letter", entry[3])
+		holder.add_child(cache)
 
 
 func _assign_owner(node: Node, scene_root: Node) -> void:
@@ -405,3 +412,19 @@ func _assign_owner(node: Node, scene_root: Node) -> void:
 		child.owner = scene_root
 		if child.scene_file_path == "":
 			_assign_owner(child, scene_root)
+
+
+## Special weapon canisters, Darkwing Duck style. Bomb first, then Ricochet
+## further on: taking the second swaps out the first, so it's a choice.
+func _canisters() -> void:
+	var holder := Node2D.new()
+	holder.name = "Canisters"
+	level_root.add_child(holder)
+	var scene: PackedScene = load("res://src/items/pickup.tscn")
+	for entry in [["CanisterBomb", Vector2(1180, 432), "bomb"], ["CanisterRicochet", Vector2(1352, 192), "ricochet"]]:
+		var canister := scene.instantiate() as Node2D
+		canister.name = entry[0]
+		canister.position = entry[1]
+		canister.set(&"kind", Pickup.Kind.SPECIAL)
+		canister.set(&"special", load("res://src/weapons/%s.tres" % entry[2]))
+		holder.add_child(canister)

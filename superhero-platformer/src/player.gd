@@ -25,6 +25,10 @@ extends CharacterBody2D
 signal respawned
 ## The HUD listens for this.
 signal health_changed(current: int, maximum: int)
+## A weapon's energy bar went up or down. `index` is its slot in `weapons`.
+signal energy_changed(index: int, current: int, maximum: int)
+## A different weapon was equipped.
+signal weapon_changed(index: int)
 
 
 # These are @export rather than const so you can drag them in the inspector
@@ -108,13 +112,23 @@ signal health_changed(current: int, maximum: int)
 @export var stick_reticle_distance := 56.0
 
 @export_group("Weapons")
-## Drop weapon .tres files in here. Q cycles between them, and the first one is
-## equipped at the start. Everything about how a weapon behaves lives in its
-## resource file, so swapping the gun out is a drag-and-drop.
+## The main gun goes here: unlimited, always carried. Darkwing Duck style, the
+## hero holds at most one special weapon on top of it, picked up from canisters
+## in the stage (Pickup, kind SPECIAL) -- it joins as slot 1 and Q switches
+## between the two. Anything past the first entry is dropped at start; the
+## special comes from GameState, so it follows you from stage to stage.
+## Everything about how a weapon behaves lives in its resource file.
 @export var weapons: Array[Weapon] = []
+
+## Slots in `weapons`.
+const MAIN := 0
+const SPECIAL := 1
 
 ## How fast the buster charges. Upgrades raise it; 2.0 charges twice as fast.
 @export var charge_rate := 1.0
+## Size of every weapon's energy bar. Each weapon's shots cost `energy_cost`
+## units of it; a weapon whose shots cost nothing never shows a bar.
+@export var max_energy := 28
 
 @export_group("Health")
 @export var max_health := 28
@@ -159,6 +173,8 @@ var dying := false
 
 var health := 0
 var weapon_index := 0
+## Energy left in each weapon, by slot. Free weapons sit at max and stay there.
+var energy: Array[int] = []
 
 var _hurt_timer := 0.0
 var _invuln := 0.0
@@ -227,6 +243,7 @@ func _ready() -> void:
 	_spawn_point = global_position
 	_muzzle_offset = muzzle.position
 	health = max_health
+	_load_loadout()
 	_build_low_hurtbox()
 	$LadderProbe.area_entered.connect(func(a: Area2D) -> void: _ladder = a)
 	$LadderProbe.area_exited.connect(func(a: Area2D) -> void:
@@ -264,8 +281,11 @@ func _input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
 
-	if Input.is_action_just_pressed(&"restart") or global_position.y > fall_limit:
+	if Input.is_action_just_pressed(&"restart"):
 		respawn()
+		return
+	if global_position.y > fall_limit:
+		fall_into_pit()
 		return
 
 	if dying:
@@ -750,11 +770,117 @@ func current_weapon() -> Weapon:
 func next_weapon() -> void:
 	if weapons.size() <= 1:
 		return
-	weapon_index = wrapi(weapon_index + 1, 0, weapons.size())
+	select_weapon(wrapi(weapon_index + 1, 0, weapons.size()))
+
+
+## Equips the weapon in slot `index`. The pause menu uses this.
+func select_weapon(index: int) -> void:
+	if index < 0 or index >= weapons.size():
+		return
+	weapon_index = index
 	_charging = false
 	_fire_down = false
 	_pending_shot = null
 	_charge = 0.0
+	$SFX/SndCharge.stop()
+	weapon_changed.emit(weapon_index)
+
+
+# ---------------------------------------------------------------------------
+# weapon energy and pickups
+# ---------------------------------------------------------------------------
+func energy_of(index: int) -> int:
+	return energy[index] if index >= 0 and index < energy.size() else 0
+
+
+## True if the weapon in slot `index` has a bar that can run down.
+func weapon_uses_energy(index: int) -> bool:
+	return index >= 0 and index < weapons.size() and weapons[index] != null and weapons[index].uses_energy()
+
+
+## The main gun, plus whatever special GameState says you're carrying, with
+## the ammo it had left.
+func _load_loadout() -> void:
+	weapons = weapons.slice(0, 1)
+	energy.clear()
+	if weapons.is_empty():
+		return
+	energy.append(max_energy)
+	var state := get_node_or_null(^"/root/GameState")
+	if state and state.special() != null:
+		weapons.append(state.special())
+		energy.append(clampi(state.special_energy, 0, max_energy))
+	weapon_index = MAIN
+	for i in energy.size():
+		energy_changed.emit(i, energy[i], max_energy)
+
+
+## The special weapon carried, or null.
+func special_weapon() -> Weapon:
+	return weapons[SPECIAL] if weapons.size() > SPECIAL else null
+
+
+## A canister was picked up. The same special you're holding gets `ammo` more;
+## a different one replaces it, Darkwing Duck style, arriving with `ammo` and
+## equipped straight away so you see what you got. Returns true if it changed
+## anything.
+func give_special(weapon: Weapon, ammo: int) -> bool:
+	if weapon == null or weapons.is_empty():
+		return false
+	var held := special_weapon()
+	if held != null and (held == weapon or (held.id != &"" and held.id == weapon.id)):
+		if energy[SPECIAL] >= max_energy:
+			return false
+		energy[SPECIAL] = mini(energy[SPECIAL] + ammo, max_energy)
+	else:
+		if held == null:
+			weapons.append(weapon)
+			energy.append(0)
+		else:
+			weapons[SPECIAL] = weapon
+		energy[SPECIAL] = mini(ammo, max_energy)
+		select_weapon(SPECIAL)
+	energy_changed.emit(SPECIAL, energy[SPECIAL], max_energy)
+	_sync_special()
+	return true
+
+
+## Keeps GameState's copy of the special and its ammo current.
+func _sync_special() -> void:
+	var state := get_node_or_null(^"/root/GameState")
+	if state:
+		state.set_special(special_weapon(), energy_of(SPECIAL))
+
+
+## Health back, up to the bar's size. Returns how much actually went in.
+func heal(amount: int) -> int:
+	if dying or amount <= 0:
+		return 0
+	var before := health
+	health = mini(health + amount, max_health)
+	if health != before:
+		health_changed.emit(health, max_health)
+	return health - before
+
+
+## Weapon energy from a pickup. Goes into the equipped weapon if it has a bar
+## that isn't full; otherwise into whichever weapon is emptiest. Returns how
+## much was used -- nothing when every bar is already full.
+func restore_energy(amount: int) -> int:
+	var target := weapon_index
+	if not weapon_uses_energy(target) or energy_of(target) >= max_energy:
+		target = -1
+		for i in weapons.size():
+			if weapon_uses_energy(i) and energy_of(i) < max_energy \
+					and (target == -1 or energy_of(i) < energy_of(target)):
+				target = i
+	if target == -1 or amount <= 0:
+		return 0
+	var before := energy[target]
+	energy[target] = mini(before + amount, max_energy)
+	energy_changed.emit(target, energy[target], max_energy)
+	_sync_special()
+	return energy[target] - before
 
 
 func _handle_firing(delta: float) -> void:
@@ -813,6 +939,15 @@ func _fire(weapon: Weapon) -> void:
 	_shots = alive
 	if same_tier >= weapon.max_active:
 		return
+
+	# Out of energy: nothing comes out. The cost is the tier actually fired, so
+	# a charged shot can cost more than a tap.
+	if weapon.energy_cost > 0:
+		if energy_of(weapon_index) < weapon.energy_cost:
+			return
+		energy[weapon_index] -= weapon.energy_cost
+		energy_changed.emit(weapon_index, energy[weapon_index], max_energy)
+		_sync_special()
 
 	# Fired along the aim. launch_angle tilts it upward on whichever side you're
 	# aiming, so the bomb still lobs.
@@ -957,6 +1092,42 @@ func _die() -> void:
 	anim_spr.visible = true
 	anim_spr.modulate = Color.WHITE
 	anim_spr.play(&"die")
+
+
+## Spikes and the like: instant death, Mega Man style -- unless you're still
+## flashing from a hit, which is the one thing that gets you across spikes.
+## Returns true if it killed.
+func kill() -> bool:
+	if _invuln > 0.0 or frozen or dying:
+		return false
+	health = 0
+	health_changed.emit(health, max_health)
+	_die()
+	return true
+
+
+## Fell out of the level. No death animation to watch down there, so the life
+## is spent straight away.
+func fall_into_pit() -> void:
+	if dying:
+		return
+	health = 0
+	health_changed.emit(health, max_health)
+	_die()
+	# Stopped, so the unseen animation doesn't finish and settle the death twice.
+	anim_spr.stop()
+	anim_spr.visible = false
+	_finish_death()
+
+
+## The death has played out. The level decides what that costs -- a life and a
+## reset, or game over -- and a level-less test scene just respawns.
+func _finish_death() -> void:
+	var level := get_tree().get_first_node_in_group(&"level") if is_inside_tree() else null
+	if level and level.has_method(&"on_player_died"):
+		level.call(&"on_player_died", self)
+	else:
+		respawn()
 
 
 ## Still falls if killed in mid-air, but takes no input.
@@ -1276,7 +1447,8 @@ func _on_animated_sprite_animation_finished() -> void:
 	# swtich to fall animation
 	#print("time to fall!")
 	if anim_spr.animation == "die":
-		respawn()
+		if dying:
+			_finish_death()
 		return
 	if anim_spr.animation == "jump-to-fall":
 		anim_spr.play("fall")

@@ -10,7 +10,9 @@ extends Area2D
 ## help cost you something, rather than being a free collectible.
 ##
 ## A civilian with a `display_name` is a named survivor: the one person in a
-## stage worth remembering, and the one who carries the stage's `letter`.
+## stage worth remembering. They pay in story -- a scene, a line, an ending
+## flag -- never in power. Upgrades and letters live in UpgradeCaches instead
+## (docs/three-paths.md §4), so the hero path is a choice, not the strong build.
 
 signal rescued(civilian: Civilian)
 signal lost(civilian: Civilian)
@@ -18,21 +20,17 @@ signal lost(civilian: Civilian)
 enum State { TRAPPED, FLEEING, SAFE, LOST }
 ## What killed them, for the stage summary and for tuning a level that turns out
 ## to be a meat grinder.
-enum Cause { NONE, CLOCK, CAUGHT_IN_FIRE }
+enum Cause { NONE, CLOCK, CAUGHT_IN_FIRE, HAZARD }
 
 const TRIGGER_LAYER := 64     # physics layer 7, "trigger"
 const PLAYER_LAYER := 2
 
 @export_group("Who")
-## Named survivors are the ones who hand over an upgrade. Blank = one of the crowd.
+## Named survivors are the ones the story remembers. Blank = one of the crowd.
 @export var display_name := "":
 	set(value):
 		display_name = value
 		queue_redraw()
-## The stage letter this person carries, if any. One per stage spells the word.
-@export var letter := ""
-## What they give you for saving them. Usually only named survivors have one.
-@export var upgrade: Upgrade
 
 @export_group("Danger")
 ## Hits from enemy fire, enemy explosions or hazards before they're killed. The
@@ -129,7 +127,7 @@ func _tick_danger(delta: float) -> void:
 
 ## Called by enemy shots and explosions through the Hitbox child. Returns false
 ## when the hit did nothing, so a shot passes through someone already gone.
-func take_damage(amount: int, _from: Node = null) -> bool:
+func take_damage(amount: int, from: Node = null) -> bool:
 	if state != State.TRAPPED or amount <= 0:
 		return false
 	health -= amount
@@ -137,7 +135,7 @@ func take_damage(amount: int, _from: Node = null) -> bool:
 	if _snd_danger and not _snd_danger.playing:
 		_snd_danger.play()
 	if health <= 0:
-		_die(Cause.CAUGHT_IN_FIRE)
+		_die(Cause.HAZARD if from != null and from.is_in_group(&"hazards") else Cause.CAUGHT_IN_FIRE)
 	queue_redraw()
 	return true
 

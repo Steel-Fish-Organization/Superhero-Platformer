@@ -25,6 +25,7 @@ func check(name: String, ok: bool, detail := "") -> void:
 
 
 func _initialize() -> void:
+	GameTest.keep_saves_safe(self)
 	state = root.get_node_or_null(^"GameState")
 
 

@@ -15,6 +15,11 @@ signal upgrade_unlocked(upgrade: Upgrade)
 signal word_completed(word: String)
 ## Progress was wiped -- anything holding earned state should rebuild from here.
 signal progress_reset
+## A letter of the word was picked up for the first time.
+signal letter_collected(letter: String)
+## Lives or energy tanks changed.
+signal lives_changed(lives: int)
+signal tanks_changed(tanks: int)
 
 const DEFAULT_SAVE_PATH := "user://progress.json"
 const SAVE_VERSION := 1
@@ -55,9 +60,33 @@ var graph: StageGraph
 ## The stage being played, for reloads and for the next lookup.
 var current_stage_id: StringName = &""
 
+## Tries left before game over. Not saved: a fresh session, or a continue,
+## starts you back on START_LIVES, as on the NES.
+const START_LIVES := 3
+const MAX_LIVES := 9
+var lives := START_LIVES
+## Energy tanks carried: each refills the health bar from the pause menu. Kept
+## in the save file, like the upgrades.
+const MAX_TANKS := 4
+var tanks := 0
+## The special weapon carried, Darkwing Duck style: one at a time, found in
+## canisters, with limited ammo. It follows you from stage to stage and through
+## deaths, but not into a new run, and isn't saved -- like lives, it belongs to
+## the session. Empty when you only have the main gun.
+var special_weapon: StringName = &""
+var special_energy := 0
+## id -> Weapon, every weapon .tres on disk with an id.
+var weapon_library: Dictionary = {}
+const WEAPON_DIR := "res://src/weapons"
+
+## Write the save file whenever something worth keeping changes. The test
+## suites turn this off so they never touch a real save.
+var autosave := true
+
 
 func _ready() -> void:
 	_load_library()
+	_load_weapons()
 	graph = load(GRAPH_PATH) as StageGraph
 	if graph == null:
 		push_warning("GameState: no stage graph at %s; stages won't link up." % GRAPH_PATH)
@@ -73,10 +102,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not OS.is_debug_build() or not (event is InputEventKey) or not event.is_pressed() or event.is_echo():
 		return
+	# Escape is the pause button now; quitting lives in the pause menu.
 	match (event as InputEventKey).keycode:
-		KEY_ESCAPE:
-			print("Quit game")
-			get_tree().quit()
 		KEY_F1:
 			grant_all()
 			print("[GameState] granted every upgrade: ", unlocked)
@@ -104,6 +131,32 @@ func _replay_as(code: String) -> void:
 	print("[GameState] replaying %s as a %s arrival" % [stage, code])
 	if router and stage != &"":
 		router.goto_stage(stage)
+
+
+func _load_weapons() -> void:
+	var dir := DirAccess.open(WEAPON_DIR)
+	if dir == null:
+		return
+	for file in dir.get_files():
+		var name := file.trim_suffix(".remap")
+		if not name.ends_with(".tres"):
+			continue
+		var weapon := load("%s/%s" % [WEAPON_DIR, name]) as Weapon
+		if weapon and weapon.id != &"":
+			weapon_library[weapon.id] = weapon
+
+
+## The special weapon being carried, or null.
+func special() -> Weapon:
+	return weapon_library.get(special_weapon) if special_weapon != &"" else null
+
+
+## Remembers what the hero is carrying, so the next stage hands it back.
+func set_special(weapon: Weapon, energy: int) -> void:
+	special_weapon = weapon.id if weapon else &""
+	special_energy = energy if weapon else 0
+	if weapon and weapon.id != &"" and not weapon_library.has(weapon.id):
+		weapon_library[weapon.id] = weapon
 
 
 ## Every upgrade on disk at once, for testing.
@@ -153,6 +206,7 @@ func record_outcome(stage_id: StringName, code: String) -> void:
 	# Whatever you did here is how you'll arrive wherever you go next.
 	arrived_as = code
 	stage_finished.emit(stage_id, code)
+	_autosave()
 
 
 ## "H", "N", "D", or "" for a stage that has never been finished.
@@ -177,6 +231,8 @@ func collect_letter(letter: String) -> void:
 	if letter == "" or letters.has(letter):
 		return
 	letters.append(letter)
+	letter_collected.emit(letter)
+	_autosave()
 	if is_word_complete():
 		word_completed.emit(WORD)
 		if library.has(WORD_REWARD_ID):
@@ -209,6 +265,7 @@ func unlock(upgrade: Upgrade) -> bool:
 	unlocked.append(upgrade.id)
 	library[upgrade.id] = upgrade
 	upgrade_unlocked.emit(upgrade)
+	_autosave()
 	return true
 
 
@@ -226,8 +283,71 @@ func unlocked_upgrades() -> Array[Upgrade]:
 
 
 # ---------------------------------------------------------------------------
+# lives and tanks
+# ---------------------------------------------------------------------------
+## Spends a life. False when there was none left to spend: game over.
+func lose_life() -> bool:
+	if lives <= 0:
+		return false
+	lives -= 1
+	lives_changed.emit(lives)
+	return true
+
+
+## A 1-up. False when already at the cap.
+func add_life() -> bool:
+	if lives >= MAX_LIVES:
+		return false
+	lives += 1
+	lives_changed.emit(lives)
+	return true
+
+
+## Back to a full stock, for a continue or a new session.
+func refill_lives() -> void:
+	lives = START_LIVES
+	lives_changed.emit(lives)
+
+
+func add_tank() -> bool:
+	if tanks >= MAX_TANKS:
+		return false
+	tanks += 1
+	tanks_changed.emit(tanks)
+	_autosave()
+	return true
+
+
+## Takes one tank out of stock. The caller does the healing.
+func use_tank() -> bool:
+	if tanks <= 0:
+		return false
+	tanks -= 1
+	tanks_changed.emit(tanks)
+	_autosave()
+	return true
+
+
+## Starts a run from the first stage: the path walked so far is forgotten, so
+## the ending reads only this run. Upgrades, letters, tanks and each stage's
+## best record are permanent and stay.
+func start_new_run() -> void:
+	path_history.clear()
+	arrived_as = ""
+	current_stage_id = graph.first_stage if graph else &""
+	set_special(null, 0)
+	refill_lives()
+	_autosave()
+
+
+# ---------------------------------------------------------------------------
 # saving
 # ---------------------------------------------------------------------------
+func _autosave() -> void:
+	if autosave:
+		save_game()
+
+
 func save_game() -> bool:
 	var file := FileAccess.open(save_path, FileAccess.WRITE)
 	if file == null:
@@ -243,6 +363,7 @@ func save_game() -> bool:
 		"current_stage": String(current_stage_id),
 		"letters": letters,
 		"unlocked": unlocked.map(func(id: StringName) -> String: return String(id)),
+		"tanks": tanks,
 	}, "\t"))
 	file.close()
 	return true
@@ -279,7 +400,15 @@ func load_game() -> bool:
 	unlocked.clear()
 	for id in data.get("unlocked", []):
 		unlocked.append(StringName(id))
+	tanks = clampi(int(data.get("tanks", 0)), 0, MAX_TANKS)
 	return true
+
+
+## Saves what's worth keeping and closes the game. The pause menu and the game
+## over screen call this.
+func quit_game() -> void:
+	_autosave()
+	get_tree().quit()
 
 
 ## Wipes progress, in memory and on disk. Handy while testing.
@@ -290,6 +419,9 @@ func reset(erase_file := false) -> void:
 	arrived_as = ""
 	letters.clear()
 	unlocked.clear()
+	tanks = 0
+	lives = START_LIVES
+	set_special(null, 0)
 	if erase_file and FileAccess.file_exists(save_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
 	progress_reset.emit()

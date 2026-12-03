@@ -19,13 +19,12 @@ func check(name: String, ok: bool, detail := "") -> void:
 
 
 func _initialize() -> void:
+	GameTest.keep_saves_safe(self)
 	level = load("res://levels/greybox.tscn").instantiate()
 	root.add_child(level)
-	player = level.get_node("Player")
 	tracker = level.get_node("RescueTracker")
 	alert = level.get_node("Alert")
-	tracker.letter_found.connect(func(letter: String, who: String) -> void:
-		banner = "%s/%s" % [who, letter])
+	tracker.survivor_rescued.connect(func(who: String) -> void: banner = who)
 
 
 ## Stand next to someone (and bring the camera, which their danger timer needs).
@@ -50,13 +49,17 @@ func _physics_process(_d: float) -> bool:
 	var ada: Node2D = civilian("Ada")
 	var doomed: Node2D = civilian("Juno")
 
+	if f == 1:
+		# The Level spawns the hero in its _ready, after _initialize.
+		player = level.get_node("Player")
 	match f:
 		2:
 			check("three civilians placed", tracker.total == 3, "total=%d" % tracker.total)
 			check("nobody saved yet", tracker.saved == 0 and tracker.lost == 0)
-			check("the named survivor carries the stage letter", ada.display_name == "Ada" and ada.letter == "G")
-			check("only one of them is on a danger timer",
-				tunnel.danger_time == 0.0 and ada.danger_time == 0.0 and doomed.danger_time > 0.0)
+			check("civilians carry no rewards: those live in caches",
+				not ("letter" in ada) and not ("upgrade" in ada))
+			check("every one of them is on a danger clock",
+				tunnel.danger_time > 0.0 and ada.danger_time > 0.0 and doomed.danger_time > 0.0)
 		# interact out of range does nothing
 		5:
 			player.global_position = tunnel.global_position + Vector2(90.0, 0.0)
@@ -79,8 +82,7 @@ func _physics_process(_d: float) -> bool:
 			check("they run clear of the hero", tunnel.state == tunnel.State.FLEEING)
 		100:
 			check("once clear they're counted safe", tunnel.state == tunnel.State.SAFE and not tunnel.visible)
-			check("no letter from an unnamed civilian", tracker.letters.is_empty())
-		# the named survivor hands over the stage letter
+		# the named survivor: the HUD says who it was
 		105:
 			stand_by(ada)
 		108:
@@ -88,8 +90,7 @@ func _physics_process(_d: float) -> bool:
 		109:
 			Input.action_release(&"interact")
 		112:
-			check("rescuing the named survivor yields the letter", tracker.letters == ["G"], str(tracker.letters))
-			check("the HUD is told who it was", banner == "Ada/G", banner)
+			check("the HUD is told who it was", banner == "Ada", banner)
 			check("two saved now", tracker.saved == 2)
 		# the danger timer: only starts once they're on screen
 		120:

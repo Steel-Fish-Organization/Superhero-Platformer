@@ -65,7 +65,8 @@ func step(f: int) -> bool:
 		# ---- the bomb still lobs relative to the aim ---------------------
 		45:
 			place(START)
-			player.weapon_index = 1      # bomb
+			# Specials come from canisters now; hand one over directly.
+			player.give_special(load("res://src/weapons/bomb.tres"), 28)
 			player._fire_cooldown = 0.0
 			press(&"aim_right")
 		48:

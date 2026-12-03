@@ -37,6 +37,9 @@ const PLAYER_CENTRE := Vector2(0, -12)
 
 @export_group("Death")
 @export var death_effect: PackedScene = preload("res://src/fx/explosion.tscn")
+## How likely it is to leave a health or energy capsule (or, rarely, a 1-up)
+## behind. See Pickup.DROP_WEIGHTS for what it leaves.
+@export_range(0.0, 1.0, 0.05) var drop_chance := 0.3
 
 var health := 0
 var facing := -1
@@ -149,6 +152,7 @@ func die() -> void:
 		return
 	_dead = true
 	died.emit(self)
+	_drop_something()
 	# The die animations include their own explosion, so play that out in place
 	# of the death effect. Off the hostile layer so shots and the hero pass through.
 	if has_anim(&"die"):
@@ -164,6 +168,18 @@ func die() -> void:
 			(fx as Node2D).global_position = global_position + _sprite_offset()
 		get_parent().add_child(fx)
 	queue_free()
+
+
+## Rolls for a drop, and leaves it where we died. Deferred: deaths happen inside
+## physics callbacks, where new areas can't be added.
+func _drop_something() -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var kind := Pickup.roll_drop(drop_chance)
+	if kind < 0:
+		return
+	parent.add_child.call_deferred(Pickup.make_drop(kind, global_position + Vector2(0.0, -2.0)))
 
 
 ## Read by the player's hurtbox while touching us.

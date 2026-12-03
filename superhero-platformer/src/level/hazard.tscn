@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/level/hazard.gd" id="1_hazard"]
+
+[node name="Hazard" type="Area2D"]
+collision_layer = 0
+collision_mask = 258
+monitorable = false
+script = ExtResource("1_hazard")

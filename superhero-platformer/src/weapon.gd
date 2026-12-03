@@ -11,6 +11,9 @@ extends Resource
 ## a new weapon, make a new .tres, point it at a projectile scene, and drop it
 ## in the array -- no code changes anywhere.
 
+## How GameState remembers which special you're carrying between stages. Only
+## the first tier of a weapon needs one.
+@export var id: StringName = &""
 @export var display_name := "Weapon"
 
 @export_group("Shot")
@@ -27,6 +30,15 @@ extends Resource
 @export_range(0.0, 180.0, 1.0) var spread_degrees := 0.0
 ## Aims the shot upward, useful for lobbed weapons like the bomb.
 @export_range(-89.0, 89.0, 1.0) var launch_angle := 0.0
+
+@export_group("Energy")
+## Units of weapon energy each shot of this tier uses, out of the hero's 28. 0
+## is free -- the pulse gun never runs dry, the way Mega Man's buster doesn't.
+## A charge chain shares one bar: it belongs to the first tier, the one in the
+## Player's `weapons` array.
+@export_range(0, 28) var energy_cost := 0
+## The weapon energy bar's colour on the HUD and pause menu.
+@export var bar_color := Color(1.0, 0.8, 0.35)
 
 @export_group("Charging")
 ## How long fire must be held to reach THIS tier. The first tier is 0.
@@ -48,3 +60,13 @@ func tier_for(held: float) -> Weapon:
 ## True if holding fire on this weapon can produce anything stronger.
 func can_charge() -> bool:
 	return charged != null
+
+
+## True if any tier of this weapon uses energy, so it needs a bar at all.
+func uses_energy() -> bool:
+	var tier: Weapon = self
+	while tier != null:
+		if tier.energy_cost > 0:
+			return true
+		tier = tier.charged
+	return false

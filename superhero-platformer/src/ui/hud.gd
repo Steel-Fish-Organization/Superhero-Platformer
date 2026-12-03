@@ -38,11 +38,19 @@ var _banner := ""
 var _banner_timer := 0.0
 var _tracker: Node
 var _result := ""
+var _player: Node
+var _lives := 0
+## The equipped weapon's bar, when it has one: [current, max, colour].
+var _energy := 0
+var _max_energy := 28
+var _energy_colour := Color.WHITE
+var _show_energy := false
 
 @onready var _canvas: Control = $Draw
 
 
 func _ready() -> void:
+	add_to_group(&"hud")
 	_canvas.draw.connect(_draw_hud)
 	# Deferred so the player, tracker and alert have all run _ready, whatever
 	# the scene order.
@@ -66,7 +74,21 @@ func _hook_state() -> void:
 		return
 	state.upgrade_unlocked.connect(_on_upgrade_unlocked)
 	state.progress_reset.connect(_on_progress_reset)
+	state.letter_collected.connect(_on_letter_collected)
+	state.lives_changed.connect(_on_lives_changed)
+	_on_lives_changed(state.lives)
 	_refresh_upgrades(state)
+
+
+func _on_lives_changed(lives: int) -> void:
+	_lives = lives
+	_canvas.queue_redraw()
+
+
+func _on_letter_collected(letter: String) -> void:
+	_banner = "LETTER %s FOUND" % letter
+	_banner_timer = LETTER_BANNER_TIME
+	_canvas.queue_redraw()
 
 
 func _on_upgrade_unlocked(upgrade: Upgrade) -> void:
@@ -94,8 +116,7 @@ func _hook_rescue() -> void:
 	if tracker:
 		_tracker = tracker
 		tracker.changed.connect(_on_rescue_changed)
-		tracker.letter_found.connect(_on_letter_found)
-		_letters = tracker.letters
+		tracker.survivor_rescued.connect(_on_survivor_rescued)
 		_on_rescue_changed(tracker.saved, tracker.total, tracker.lost)
 	var goal := get_tree().get_first_node_in_group(&"stage_goal")
 	if goal:
@@ -114,8 +135,8 @@ func _on_rescue_changed(saved: int, total: int, lost: int) -> void:
 	_canvas.queue_redraw()
 
 
-func _on_letter_found(letter: String, who: String) -> void:
-	_banner = "%s SAFE  -  %s" % [who.to_upper(), letter] if who != "" else letter
+func _on_survivor_rescued(who: String) -> void:
+	_banner = "%s IS SAFE" % who.to_upper()
 	_banner_timer = LETTER_BANNER_TIME
 	_canvas.queue_redraw()
 
@@ -135,8 +156,13 @@ func _hook_player() -> void:
 	if player == null or not player.has_signal(&"health_changed"):
 		push_warning("HUD: no player with a health_changed signal found.")
 		return
+	_player = player
 	player.health_changed.connect(_on_health_changed)
 	_on_health_changed(player.health, player.max_health)
+	if player.has_signal(&"energy_changed"):
+		player.energy_changed.connect(func(_i: int, _c: int, _m: int) -> void: _refresh_energy())
+		player.weapon_changed.connect(func(_i: int) -> void: _refresh_energy())
+		_refresh_energy()
 
 
 func _on_health_changed(current: int, maximum: int) -> void:
@@ -145,22 +171,45 @@ func _on_health_changed(current: int, maximum: int) -> void:
 	_canvas.queue_redraw()
 
 
+## The equipped weapon's energy, or no bar at all for a free weapon.
+func _refresh_energy() -> void:
+	if _player == null or not is_instance_valid(_player):
+		return
+	var index: int = _player.weapon_index
+	_show_energy = _player.weapon_uses_energy(index)
+	if _show_energy:
+		_energy = _player.energy_of(index)
+		_max_energy = _player.max_energy
+		_energy_colour = _player.weapons[index].bar_color
+	_canvas.queue_redraw()
+
+
 func _draw_hud() -> void:
-	# frame
-	var height := _max_health * UNIT_HEIGHT + 2
-	_canvas.draw_rect(Rect2(BAR_POS - Vector2(1, 1), Vector2(BAR_WIDTH + 2, height)), BORDER, true)
-	# units fill from the bottom up, alternating light and dark
-	for i in _max_health:
-		var y := BAR_POS.y + float((_max_health - 1 - i) * UNIT_HEIGHT)
-		var col := EMPTY
-		if i < _health:
-			col = LIGHT if i % 2 == 0 else DARK
-		_canvas.draw_rect(Rect2(Vector2(BAR_POS.x, y), Vector2(BAR_WIDTH, UNIT_HEIGHT)), col, true)
+	_draw_bar(BAR_POS, _health, _max_health, LIGHT, DARK)
+	if _show_energy:
+		_draw_bar(BAR_POS + Vector2(BAR_WIDTH + 3, 0), _energy, _max_energy,
+			_energy_colour.lightened(0.4), _energy_colour)
+	# Lives under the bars, as a small "x3".
+	_canvas.draw_string(ThemeDB.fallback_font, BAR_POS + Vector2(-2, _max_health * UNIT_HEIGHT + 11),
+		"x%d" % _lives, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, LIGHT)
 
 	_draw_rescue()
 	_draw_objectives()
 	_draw_upgrades()
 	_draw_result()
+
+
+## A Mega Man bar: units fill from the bottom up, alternating two shades.
+func _draw_bar(pos: Vector2, current: int, maximum: int, light: Color, dark: Color) -> void:
+	maximum = maxi(maximum, 1)
+	var height := maximum * UNIT_HEIGHT + 2
+	_canvas.draw_rect(Rect2(pos - Vector2(1, 1), Vector2(BAR_WIDTH + 2, height)), BORDER, true)
+	for i in maximum:
+		var y := pos.y + float((maximum - 1 - i) * UNIT_HEIGHT)
+		var col := EMPTY
+		if i < current:
+			col = light if i % 2 == 0 else dark
+		_canvas.draw_rect(Rect2(Vector2(pos.x, y), Vector2(BAR_WIDTH, UNIT_HEIGHT)), col, true)
 
 
 ## Rescue count, the letters found so far, and how far the villain's plan has

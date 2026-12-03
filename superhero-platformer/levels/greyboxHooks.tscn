@@ -18,15 +18,13 @@
 [ext_resource type="Script" uid="uid://d313tryp27doi" path="res://src/ladders.gd" id="16_oju8r"]
 [ext_resource type="Script" path="res://src/room.gd" id="17_ui5k6"]
 [ext_resource type="Script" uid="uid://cwi4i6nf5l6ck" path="res://src/rescue/rescue_tracker.gd" id="18_awono"]
-[ext_resource type="Script" uid="uid://br5bq88bqysea" path="res://src/rescue/upgrade.gd" id="19_av76f"]
 [ext_resource type="Resource" path="res://src/rescue/upgrades/field_medic.tres" id="20_lcbu5"]
 [ext_resource type="Resource" path="res://src/rescue/upgrades/hook_boost.tres" id="21_v5ce3"]
 [ext_resource type="Script" uid="uid://u48iq5go4o0c" path="res://src/rescue/alert.gd" id="22_euo72"]
-[ext_resource type="PackedScene" uid="uid://crcl3y6pb76dj" path="res://src/player.tscn" id="23_w6ys3"]
-[ext_resource type="Script" uid="uid://cxmm7yw03vpmk" path="res://src/room_camera.gd" id="24_5ulp7"]
-[ext_resource type="PackedScene" path="res://src/ui/hud.tscn" id="25_v8dia"]
+[ext_resource type="Script" path="res://src/level/level.gd" id="lvl_script"]
 
 [node name="Greybox" type="Node2D"]
+script = ExtResource("lvl_script")
 
 [node name="Background" type="TileMapLayer" parent="."]
 z_index = -10
@@ -41,7 +39,6 @@ tile_set = ExtResource("1_rcsrb")
 [node name="Civilian1" parent="." instance=ExtResource("2_kivqg")]
 position = Vector2(516, 432)
 display_name = "Dex"
-upgrade = ExtResource("3_drbhv")
 danger_time = 5.0
 
 [node name="Hook1" parent="." instance=ExtResource("4_wispw")]
@@ -120,8 +117,6 @@ position = Vector2(932, 192)
 [node name="Civilian2" parent="." instance=ExtResource("2_kivqg")]
 position = Vector2(1220, 120)
 display_name = "Ada"
-letter = "G"
-upgrade = ExtResource("8_416xe")
 danger_time = 5.0
 
 [node name="Target2" parent="." instance=ExtResource("5_wagpf")]
@@ -198,7 +193,6 @@ on_paths = Array[String](["H", "N"])
 [node name="Civilian4" parent="Pop_HeroNeutral" instance=ExtResource("2_kivqg")]
 position = Vector2(1700, 432)
 display_name = "Juno"
-upgrade = ExtResource("15_x1pob")
 danger_time = 5.0
 
 [node name="Pop_Dark" type="Node2D" parent="."]
@@ -248,16 +242,10 @@ script = ExtResource("17_ui5k6")
 
 [node name="RescueTracker" type="Node" parent="."]
 script = ExtResource("18_awono")
-clean_sweep_rewards = Array[ExtResource("19_av76f")]([ExtResource("20_lcbu5"), ExtResource("21_v5ce3")])
 
 [node name="Alert" type="Node" parent="."]
 script = ExtResource("22_euo72")
 
-[node name="Player" parent="." instance=ExtResource("23_w6ys3")]
+
+[node name="PlayerSpawn" type="Marker2D" parent="."]
 position = Vector2(28, 432)
-
-[node name="RoomCamera" type="Camera2D" parent="." node_paths=PackedStringArray("target")]
-script = ExtResource("24_5ulp7")
-target = NodePath("../Player")
-
-[node name="HUD" parent="." instance=ExtResource("25_v8dia")]

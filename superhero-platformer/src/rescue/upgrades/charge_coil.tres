@@ -6,7 +6,7 @@
 script = ExtResource("1_u")
 id = &"charge_coil"
 display_name = "Charge Coil"
-blurb = "Ada rewires your buster: it charges half again as fast."
+blurb = "A better coil for your buster: it charges half again as fast."
 player_properties = {
 "charge_rate": 1.6
 }

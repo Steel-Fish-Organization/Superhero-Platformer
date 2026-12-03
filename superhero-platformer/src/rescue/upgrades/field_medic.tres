@@ -5,8 +5,8 @@
 [resource]
 script = ExtResource("1_u")
 id = &"field_medic"
-display_name = "Field Medic Training"
-blurb = "Everyone made it out. They taught you a thing or two: +4 health."
+display_name = "Armor Lining"
+blurb = "Reinforced suit lining: +4 health."
 player_properties = {
 "max_health": 32
 }

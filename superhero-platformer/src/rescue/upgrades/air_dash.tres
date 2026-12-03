@@ -6,6 +6,6 @@
 script = ExtResource("1_u")
 id = &"air_dash"
 display_name = "Air Dash"
-blurb = "Dex shows you how to throw your weight mid-air. Slide button, off the ground."
+blurb = "Thrusters in your boots. Slide button, off the ground."
 player_properties = {}
 abilities = Array[StringName]([&"air_dash"])

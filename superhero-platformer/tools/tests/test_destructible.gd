@@ -27,6 +27,7 @@ func check(name: String, ok: bool, detail := "") -> void:
 
 
 func _initialize() -> void:
+	GameTest.keep_saves_safe(self)
 	level = load(LEVEL).instantiate()
 	root.add_child(level)
 	tiles = level.get_node("Tiles")

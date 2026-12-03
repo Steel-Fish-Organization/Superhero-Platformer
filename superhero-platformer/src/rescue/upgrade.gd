@@ -1,11 +1,11 @@
 class_name Upgrade
 extends Resource
-## A permanent reward for saving people, saved as a .tres in
-## src/rescue/upgrades/ and handed out by a Civilian or by clearing a stage.
+## A permanent power-up, saved as a .tres in
+## src/rescue/upgrades/ and handed out by an UpgradeCache (src/items/).
 ##
 ## Nothing in the code knows what any particular upgrade does: an upgrade is
 ## just a set of values written onto the Player, the same drag-and-drop idea as
-## the Weapon resources. Make a new one, point a civilian at it, done.
+## the Weapon resources. Make a new one, put it in a cache, done.
 
 ## Must be unique -- it's what the save file stores.
 @export var id: StringName = &""

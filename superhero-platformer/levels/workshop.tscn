@@ -9,11 +9,10 @@
 [ext_resource type="Script" uid="uid://cwo3txk6kynnx" path="res://src/room.gd" id="11_7t771"]
 [ext_resource type="Script" uid="uid://cwi4i6nf5l6ck" path="res://src/rescue/rescue_tracker.gd" id="12_5b857"]
 [ext_resource type="Script" uid="uid://u48iq5go4o0c" path="res://src/rescue/alert.gd" id="13_3ynme"]
-[ext_resource type="PackedScene" uid="uid://crcl3y6pb76dj" path="res://src/player.tscn" id="14_huqx5"]
-[ext_resource type="Script" uid="uid://cxmm7yw03vpmk" path="res://src/room_camera.gd" id="20_swp8w"]
-[ext_resource type="PackedScene" path="res://src/ui/hud.tscn" id="21_di47a"]
+[ext_resource type="Script" path="res://src/level/level.gd" id="lvl_script"]
 
 [node name="Workshop" type="Node2D"]
+script = ExtResource("lvl_script")
 
 [node name="Background" type="TileMapLayer" parent="."]
 z_index = -10
@@ -109,11 +108,6 @@ stage_id = &"workshop"
 script = ExtResource("13_3ynme")
 running = false
 
-[node name="Player1" parent="." instance=ExtResource("14_huqx5")]
+
+[node name="PlayerSpawn" type="Marker2D" parent="."]
 position = Vector2(32, 192)
-
-[node name="RoomCamera" type="Camera2D" parent="." node_paths=PackedStringArray("target")]
-script = ExtResource("20_swp8w")
-target = NodePath("../Player1")
-
-[node name="HUD" parent="." instance=ExtResource("21_di47a")]

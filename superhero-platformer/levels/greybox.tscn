@@ -18,15 +18,17 @@
 [ext_resource type="Script" uid="uid://d313tryp27doi" path="res://src/ladders.gd" id="27_e3fw8"]
 [ext_resource type="Script" path="res://src/room.gd" id="28_ihiss"]
 [ext_resource type="Script" uid="uid://cwi4i6nf5l6ck" path="res://src/rescue/rescue_tracker.gd" id="29_igsc8"]
-[ext_resource type="Script" uid="uid://br5bq88bqysea" path="res://src/rescue/upgrade.gd" id="30_wd2e4"]
 [ext_resource type="Resource" path="res://src/rescue/upgrades/field_medic.tres" id="31_yu0qd"]
 [ext_resource type="Resource" path="res://src/rescue/upgrades/hook_boost.tres" id="32_t33n8"]
 [ext_resource type="Script" uid="uid://u48iq5go4o0c" path="res://src/rescue/alert.gd" id="33_fwcky"]
-[ext_resource type="PackedScene" uid="uid://crcl3y6pb76dj" path="res://src/player.tscn" id="34_g265n"]
-[ext_resource type="Script" uid="uid://cxmm7yw03vpmk" path="res://src/room_camera.gd" id="40_tlaxd"]
-[ext_resource type="PackedScene" path="res://src/ui/hud.tscn" id="41_41uhi"]
+[ext_resource type="Script" path="res://src/level/level.gd" id="lvl_script"]
+[ext_resource type="PackedScene" path="res://src/items/upgrade_cache.tscn" id="lvl_cache"]
+[ext_resource type="PackedScene" path="res://src/items/pickup.tscn" id="lvl_pickup"]
+[ext_resource type="Resource" path="res://src/weapons/bomb.tres" id="lvl_bomb"]
+[ext_resource type="Resource" path="res://src/weapons/ricochet.tres" id="lvl_rico"]
 
 [node name="Greybox" type="Node2D"]
+script = ExtResource("lvl_script")
 
 [node name="Background" type="TileMapLayer" parent="."]
 z_index = -10
@@ -41,7 +43,6 @@ tile_set = ExtResource("1_sfg8i")
 [node name="Civilian1" parent="." instance=ExtResource("2_l5vkj")]
 position = Vector2(516, 432)
 display_name = "Dex"
-upgrade = ExtResource("4_cy20r")
 danger_time = 5.0
 
 [node name="Hook1" parent="." instance=ExtResource("5_pmjwi")]
@@ -75,8 +76,6 @@ position = Vector2(932, 192)
 [node name="Civilian2" parent="." instance=ExtResource("2_l5vkj")]
 position = Vector2(1220, 120)
 display_name = "Ada"
-letter = "G"
-upgrade = ExtResource("14_epa2c")
 danger_time = 5.0
 
 [node name="Target2" parent="." instance=ExtResource("7_j5syp")]
@@ -153,7 +152,6 @@ on_paths = Array[String](["H", "N"])
 [node name="Civilian4" parent="Pop_HeroNeutral" instance=ExtResource("2_l5vkj")]
 position = Vector2(1700, 432)
 display_name = "Juno"
-upgrade = ExtResource("26_thkr4")
 danger_time = 5.0
 
 [node name="Pop_Dark" type="Node2D" parent="."]
@@ -203,16 +201,48 @@ script = ExtResource("28_ihiss")
 
 [node name="RescueTracker" type="Node" parent="."]
 script = ExtResource("29_igsc8")
-clean_sweep_rewards = Array[ExtResource("30_wd2e4")]([ExtResource("31_yu0qd"), ExtResource("32_t33n8")])
 
 [node name="Alert" type="Node" parent="."]
 script = ExtResource("33_fwcky")
 
-[node name="Player" parent="." instance=ExtResource("34_g265n")]
+
+[node name="PlayerSpawn" type="Marker2D" parent="."]
 position = Vector2(28, 432)
 
-[node name="RoomCamera" type="Camera2D" parent="." node_paths=PackedStringArray("target")]
-script = ExtResource("40_tlaxd")
-target = NodePath("../Player")
+[node name="Caches" type="Node2D" parent="."]
 
-[node name="HUD" parent="." instance=ExtResource("41_41uhi")]
+[node name="CacheArmor" parent="Caches" instance=ExtResource("lvl_cache")]
+position = Vector2(204, 336)
+upgrade = ExtResource("31_yu0qd")
+
+[node name="CacheLetterG" parent="Caches" instance=ExtResource("lvl_cache")]
+position = Vector2(416, 296)
+letter = "G"
+
+[node name="CacheAirDash" parent="Caches" instance=ExtResource("lvl_cache")]
+position = Vector2(516, 360)
+upgrade = ExtResource("4_cy20r")
+
+[node name="CacheChargeCoil" parent="Caches" instance=ExtResource("lvl_cache")]
+position = Vector2(996, 72)
+upgrade = ExtResource("14_epa2c")
+
+[node name="CacheGrapple" parent="Caches" instance=ExtResource("lvl_cache")]
+position = Vector2(1660, 150)
+upgrade = ExtResource("32_t33n8")
+
+[node name="CacheDoubleJump" parent="Caches" instance=ExtResource("lvl_cache")]
+position = Vector2(1428, 316)
+upgrade = ExtResource("26_thkr4")
+
+[node name="Canisters" type="Node2D" parent="."]
+
+[node name="CanisterBomb" parent="Canisters" instance=ExtResource("lvl_pickup")]
+position = Vector2(1180, 432)
+kind = 6
+special = ExtResource("lvl_bomb")
+
+[node name="CanisterRicochet" parent="Canisters" instance=ExtResource("lvl_pickup")]
+position = Vector2(1352, 192)
+kind = 6
+special = ExtResource("lvl_rico")
