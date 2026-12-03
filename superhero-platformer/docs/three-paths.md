@@ -9,7 +9,8 @@ blocked content (the upgrade/cache split and the level contract) are done too.
 What's left is endings, bosses and content; [§11](#11-everything-still-to-do)
 lists every stage and system still outstanding. The Mega Man-style loop around
 all this — lives, drops, weapon energy, pause — is in
-[gameplay-loop.md](gameplay-loop.md).
+[gameplay-loop.md](gameplay-loop.md). Things to revisit and the prototype checklist
+are in [todo.md](todo.md).
 
 **Decided (Nov 2026):** hero stays strict (`saved == total`); a run stays at the
 reduced four stages; the prototype gets a short neutral stage of its own;
