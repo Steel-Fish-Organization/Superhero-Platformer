@@ -65,6 +65,7 @@ func _ready() -> void:
 	if _exit:
 		_hide_exit.call_deferred()
 	_victory = AudioStreamPlayer.new()
+	_victory.bus = &"Music"
 	_victory.stream = victory_sound
 	add_child(_victory)
 	# The hero is spawned by the Level after this runs.

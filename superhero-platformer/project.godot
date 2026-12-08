@@ -17,6 +17,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Settings="*res://src/autoload/settings.gd"
 GameState="*res://src/autoload/game_state.gd"
 SceneRouter="*res://src/autoload/scene_router.tscn"
 

@@ -3,20 +3,27 @@ extends MenuScreen
 ## it had reached; it's only offered when there's a run to continue. NEW GAME
 ## starts a run from the first stage, and asks twice if that would throw one
 ## away. Upgrades, letters and tanks belong to the save, not the run, so a new
-## game keeps them.
+## game keeps them. OPTIONS opens the options screen over this one. QUIT GAME
+## isn't offered on the web build.
 ##
 ## Opened by project.godot, and by SceneRouter.goto_title().
 
 const BACKDROP := preload("res://assets/background/sindrehsoereide-comicbook-4785537_640.jpg")
 const MUSIC := preload("res://assets/8Bit-Sounds/Songs/Menu Theme.mp3")
 const MUSIC_VOLUME_DB := -10.0
+## The controls strip along the bottom, built from the current key bindings.
 const CONTROLS := [
-	"MOVE  arrows / WASD     JUMP  space / X     FIRE  mouse / Z     SLIDE  C",
-	"RUN  shift     RESCUE  E     SPECIAL  Q     PAUSE  esc",
+	[["MOVE", [&"move_left", &"move_right"]], ["JUMP", [&"jump"]], ["FIRE", [&"fire"]], ["SLIDE", [&"slide"]]],
+	[["RUN", [&"run"]], ["RESCUE", [&"interact"]], ["SPECIAL", [&"weapon_next"]], ["PAUSE", [&"pause"]]],
 ]
 
 ## NEW GAME was chosen once while a run is under way; again starts over.
 var new_game_armed := false
+## The web build opens on "click or press any key": a browser won't play any
+## sound until the player has clicked or pressed something, so that first press
+## is what starts the music, and the menu comes up after it.
+var waiting_for_start := OS.has_feature("web")
+var _blink := 0.0
 
 var _state: Node
 var _music: AudioStreamPlayer
@@ -27,8 +34,33 @@ func _ready() -> void:
 	if _state:
 		_state.progress_reset.connect(rebuild)      # F2, in debug builds
 	rebuild()
-	_start_music()
+	if not waiting_for_start:
+		_start_music()
 	super()
+
+
+func _process(delta: float) -> void:
+	if waiting_for_start:
+		_blink += delta
+		queue_redraw()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if waiting_for_start:
+		var pressed := event.is_pressed() and not event.is_echo() and \
+			(event is InputEventKey or event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch)
+		if pressed:
+			start()
+			get_viewport().set_input_as_handled()
+		return
+	super(event)
+
+
+## Past the "press any key" prompt, to the menu.
+func start() -> void:
+	waiting_for_start = false
+	_start_music()
+	queue_redraw()
 
 
 func has_run() -> bool:
@@ -36,7 +68,9 @@ func has_run() -> bool:
 
 
 func rebuild() -> void:
-	options = ["NEW GAME", "QUIT GAME"]
+	options = ["NEW GAME", "OPTIONS"]
+	if Settings.can_quit():
+		options.append("QUIT GAME")
 	if has_run():
 		options.push_front("CONTINUE")
 	cursor = 0
@@ -61,15 +95,37 @@ func _on_chosen(index: int) -> bool:
 				return false
 			_state.start_new_run()
 			router.goto_stage(_state.current_stage_id)
+		"OPTIONS":
+			open_options()
+			return false
 		"QUIT GAME":
 			_state.quit_game()
 	return true
+
+
+## A line of the controls strip: each action with its first key, plus the
+## mouse for fire.
+func controls_line(row: int) -> String:
+	var parts := []
+	for entry in CONTROLS[row]:
+		var keys := []
+		# Pause shows both its keys: Escape, and Enter for when a browser has Escape.
+		var take := 2 if entry[1][0] == &"pause" else 1
+		for action in entry[1]:
+			var mine: Array = Settings.keys_for(action)
+			for k in mini(take, mine.size()):
+				keys.append(Settings.key_name(mine[k]))
+		if entry[1][0] == &"fire":
+			keys.append("MOUSE")
+		parts.append("%s  %s" % [entry[0], " / ".join(keys).to_lower()])
+	return "     ".join(parts)
 
 
 func _start_music() -> void:
 	var track: AudioStream = MUSIC
 	track.set(&"loop", true)
 	_music = AudioStreamPlayer.new()
+	_music.bus = &"Music"
 	_music.stream = track
 	_music.volume_db = MUSIC_VOLUME_DB
 	add_child(_music)
@@ -106,11 +162,15 @@ func _draw() -> void:
 		draw_centred("PLATFORMER", 88, 22, pass_colour[1])
 	draw_set_transform(Vector2.ZERO)
 
-	draw_options(options.find("NEW GAME") if new_game_armed else -1)
-	draw_centred(hint(), first_row_y + options.size() * ROW_HEIGHT + 2.0, 7, WARN if new_game_armed else TEXT.darkened(0.25))
+	if waiting_for_start:
+		if fmod(_blink, 1.0) < 0.65:
+			draw_centred("CLICK OR PRESS ANY KEY", first_row_y + 16.0, 10, CURSOR)
+	else:
+		draw_options(options.find("NEW GAME") if new_game_armed else -1)
+		draw_centred(hint(), first_row_y + options.size() * ROW_HEIGHT + 2.0, 7, WARN if new_game_armed else TEXT.darkened(0.25))
 
 	if _state and not _state.endings_seen.is_empty():
 		draw_centred("ENDINGS SEEN  %d/2" % _state.endings_seen.size(), 106, 8, TEXT)
 	draw_rect(Rect2(0, 208, size.x, 32), Color(0.03, 0.03, 0.06, 0.75), true)
 	for i in CONTROLS.size():
-		draw_centred(CONTROLS[i], 221 + i * 11, 7, TEXT.darkened(0.25))
+		draw_centred(controls_line(i), 221 + i * 11, 7, TEXT.darkened(0.25))

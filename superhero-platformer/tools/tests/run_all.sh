@@ -15,6 +15,11 @@ for suite in tools/tests/test_*.gd tools/tests/smoke_*.gd; do
     output="$("$GODOT" --headless --fixed-fps 60 --path . --script "$suite" 2>&1)"
     passed="$(grep -c '^PASS' <<< "$output" || true)"
     failed="$(grep -cE '^FAIL|^SCRIPT ERROR' <<< "$output" || true)"
+    # A suite that crashed never prints its tally: that's a failure too.
+    if ! grep -q 'failure(s)' <<< "$output"; then
+        failed=$((failed + 1))
+        output="$output"$'\n'"FAIL  $name crashed or never finished"
+    fi
     printf '%-16s %2s passed, %2s failed\n' "$name" "$passed" "$failed"
     if [ "$failed" != "0" ]; then
         grep -E '^FAIL|^SCRIPT ERROR' <<< "$output" | sed 's/^/    /'

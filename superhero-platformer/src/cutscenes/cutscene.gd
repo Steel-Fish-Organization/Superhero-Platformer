@@ -45,6 +45,12 @@ var _leaving := false
 
 
 func _ready() -> void:
+	# The page is all Controls; left alone they'd keep a click (which is also
+	# `fire`) from ever reaching _unhandled_input, so clicking wouldn't turn it.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for node in find_children("*", "Control", true, false):
+		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	for node in find_children("*", "ComicPanel", true, false):
 		_panels.append(node as ComicPanel)
 		node.typed.connect(_on_typed)

@@ -9,7 +9,9 @@ extends MenuScreen
 
 
 func _ready() -> void:
-	options = ["CONTINUE", "RESTART RUN", "TITLE SCREEN", "QUIT GAME"]
+	options = ["CONTINUE", "RESTART RUN", "TITLE SCREEN"]
+	if Settings.can_quit():
+		options.append("QUIT GAME")
 	super()
 
 
@@ -18,19 +20,19 @@ func _on_chosen(index: int) -> bool:
 	var router := get_node_or_null(^"/root/SceneRouter")
 	if state == null or router == null:
 		return false
-	match index:
-		0:
+	match options[index]:
+		"CONTINUE":
 			state.refill_lives()
 			var stage: StringName = state.current_stage_id
 			if stage == &"" and state.graph:
 				stage = state.graph.first_stage
 			router.goto_stage(stage)
-		1:
+		"RESTART RUN":
 			state.start_new_run()
 			router.goto_stage(state.current_stage_id)
-		2:
+		"TITLE SCREEN":
 			router.goto_title()
-		3:
+		"QUIT GAME":
 			state.quit_game()
 	return true
 

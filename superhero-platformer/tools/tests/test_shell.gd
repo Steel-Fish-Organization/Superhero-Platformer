@@ -101,11 +101,11 @@ func step(f: int) -> bool:
 		10:
 			state.reset(true)
 			var screen := title()
-			check("a fresh save offers a new game and quit", screen.options == ["NEW GAME", "QUIT GAME"], str(screen.options))
+			check("a fresh save offers a new game, options and quit", screen.options == ["NEW GAME", "OPTIONS", "QUIT GAME"], str(screen.options))
 			screen.free()
 			play(["H"])
 			screen = title()
-			check("a run under way adds continue, on top", screen.options == ["CONTINUE", "NEW GAME", "QUIT GAME"]
+			check("a run under way adds continue, on top", screen.options == ["CONTINUE", "NEW GAME", "OPTIONS", "QUIT GAME"]
 				and screen.cursor == 0)
 			check("and says where it picks up", screen.hint() == "power plant", screen.hint())
 			screen.move_cursor(1)

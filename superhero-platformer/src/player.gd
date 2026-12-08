@@ -14,7 +14,7 @@ extends CharacterBody2D
 ##   hold down       			crouch (on the ground)
 ##   mouse           			aim, once it moves
 ##   Q               			next weapon
-##   R              			 respawn
+##   R              			 respawn (debug builds only)
 ##
 ## Gamepad: left stick / D-pad move, right stick aims. Jump A or LT, fire X or
 ## RT, slide B or LB -- the shoulder buttons are there so you can keep your
@@ -194,6 +194,8 @@ var _fire_cooldown := 0.0
 var _charge := 0.0
 var _charging := false
 var _fire_down := false
+## Set by ignore_fire_until_released().
+var _swallow_fire := false
 ## Shot waiting for atk_release to finish before it leaves the muzzle.
 var _pending_shot: Weapon = null
 var _ladder: Area2D = null
@@ -281,7 +283,9 @@ func _input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
 
-	if Input.is_action_just_pressed(&"restart"):
+	# A free respawn is a testing aid: debug builds only, so a player can't
+	# skip the life it would cost.
+	if OS.is_debug_build() and Input.is_action_just_pressed(&"restart"):
 		respawn()
 		return
 	if global_position.y > fall_limit:
@@ -883,9 +887,22 @@ func restore_energy(amount: int) -> int:
 	return energy[target] - before
 
 
+## A menu was closed with a click, which is also the fire button: whatever the
+## button does until it's let go isn't a shot.
+func ignore_fire_until_released() -> void:
+	_swallow_fire = true
+	_fire_down = false
+	_charging = false
+	_charge = 0.0
+
+
 func _handle_firing(delta: float) -> void:
 	if Input.is_action_just_pressed(&"weapon_next"):
 		next_weapon()
+	if _swallow_fire:
+		if Input.is_action_pressed(&"fire"):
+			return
+		_swallow_fire = false
 
 	var weapon := current_weapon()
 	if weapon == null:

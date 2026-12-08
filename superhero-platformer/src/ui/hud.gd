@@ -57,6 +57,7 @@ var _boss_colour := Color.WHITE
 func _ready() -> void:
 	add_to_group(&"hud")
 	_canvas.draw.connect(_draw_hud)
+	Settings.changed.connect(_canvas.queue_redraw)
 	# Deferred so the player, tracker and alert have all run _ready, whatever
 	# the scene order.
 	_hook_player.call_deferred()
@@ -231,8 +232,10 @@ func _draw_hud() -> void:
 		"x%d" % _lives, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, LIGHT)
 
 	_draw_rescue()
-	# Nobody to save in a boss room, and the panel would hide the boss.
-	if _boss == null:
+	# The hero / neutral / dark panel is a debug readout now, off unless it's
+	# switched on in the options. Never in a boss room: nobody to save there, and
+	# it would hide the boss.
+	if _boss == null and Settings.route_panel:
 		_draw_objectives()
 	_draw_upgrades()
 	_draw_result()

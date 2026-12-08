@@ -33,6 +33,8 @@ var _shake := 0.0
 
 ## Rattles the view: `amount` pixels at first, dying away over a few frames.
 func shake(amount: float) -> void:
+	if not Settings.screen_shake:
+		return
 	_shake = maxf(_shake, amount)
 
 

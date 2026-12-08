@@ -41,6 +41,11 @@ func level_path() -> String:
 ## writes over the real progress.json. Runs before the autoload's _ready, so it
 ## also loads from the throwaway file rather than the player's save.
 static func keep_saves_safe(tree: SceneTree) -> void:
+	# The player's own options stay out of it too: a fresh, empty settings file.
+	var settings := tree.root.get_node_or_null(^"Settings")
+	if settings:
+		settings.save_path = "user://test_settings.cfg"
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(settings.save_path))
 	var state := tree.root.get_node_or_null(^"GameState")
 	if state:
 		state.save_path = "user://test_progress.json"

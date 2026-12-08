@@ -1,10 +1,12 @@
 class_name MenuScreen
 extends Control
-## A full-screen list of options: the title screen and game over. Up and down
-## move, jump / fire / interact / Enter choose, and the mouse can point at a row
-## and click it.
+## A full-screen list of options: the title screen, game over and the ending
+## card. Up and down move, jump / fire / interact / Enter choose, and the mouse
+## can point at a row and click it.
 ##
 ## A screen fills `options`, draws itself, and implements `_on_chosen(index)`.
+## Input comes in as events, unhandled ones only, so an OptionsMenu opened on
+## top takes the keys it uses and this sees none of them.
 
 const TEXT := Color(0.85, 0.95, 1.0)
 const DIM := Color(0.42, 0.45, 0.58)
@@ -22,11 +24,38 @@ var first_row_y := 136.0
 var cursor := 0
 ## An option has been taken and the screen is on its way out.
 var leaving := false
+## The options screen, while it's open on top of this one.
+var options_menu: OptionsMenu
 
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# Left on its default, a full-screen Control takes every mouse event as GUI
+	# input, and none would reach _unhandled_input below.
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	queue_redraw()
+
+
+## Opens the options screen over this one.
+func open_options() -> void:
+	if options_menu:
+		return
+	options_menu = OptionsMenu.new()
+	options_menu.closed.connect(_close_options)
+	add_child(options_menu)
+
+
+func _close_options() -> void:
+	options_menu.queue_free()
+	options_menu = null
+	_on_options_closed()
+	queue_redraw()
+
+
+## Override to refresh anything the options might have changed.
+func _on_options_closed() -> void:
+	pass
 
 
 ## Override: act on a row. Return true if it leaves the screen, which stops it
@@ -44,42 +73,41 @@ func _on_cursor_moved() -> void:
 ## last scene in, so a choice made then would leave the screen stuck.
 func is_listening() -> bool:
 	var router := get_node_or_null(^"/root/SceneRouter")
-	return not (leaving or options.is_empty() or (router and router.is_busy()))
+	return not (leaving or options.is_empty() or options_menu != null or (router and router.is_busy()))
 
 
-func _process(_delta: float) -> void:
+func _unhandled_input(event: InputEvent) -> void:
 	if not is_listening():
 		return
-	if Input.is_action_just_pressed(&"move_up") or Input.is_action_just_pressed(&"ui_up"):
+	# The mouse: pointing moves the cursor, a click on a row chooses it. A click
+	# anywhere else does nothing, even though the button is also `fire`.
+	if event is InputEventMouse:
+		var row := row_at((make_input_local(event) as InputEventMouse).position)
+		if row >= 0 and row != cursor:
+			move_cursor(row)
+		var click := event as InputEventMouseButton
+		if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT and row >= 0:
+			get_viewport().set_input_as_handled()
+			choose(row)
+		return
+	if event.is_echo() or not event.is_pressed():
+		return
+	if _is(event, [&"move_up", &"ui_up"]):
 		move_cursor(cursor - 1)
-	elif Input.is_action_just_pressed(&"move_down") or Input.is_action_just_pressed(&"ui_down"):
+	elif _is(event, [&"move_down", &"ui_down"]):
 		move_cursor(cursor + 1)
-	elif _confirmed():
+	elif _is(event, CONFIRM):
 		choose(cursor)
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
-func _confirmed() -> bool:
-	for action in CONFIRM:
-		if InputMap.has_action(action) and Input.is_action_just_pressed(action):
-			# The mouse button is also `fire`, but a click has to land on a row:
-			# _input sees to those.
-			if action == &"fire" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-				continue
+func _is(event: InputEvent, actions: Array) -> bool:
+	for action in actions:
+		if InputMap.has_action(action) and event.is_action_pressed(action):
 			return true
 	return false
-
-
-func _input(event: InputEvent) -> void:
-	if not (event is InputEventMouse) or not is_listening():
-		return
-	var row := row_at((make_input_local(event) as InputEventMouse).position)
-	if row < 0:
-		return
-	if row != cursor:
-		move_cursor(row)
-	var click := event as InputEventMouseButton
-	if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
-		choose(row)
 
 
 func move_cursor(to: int) -> void:

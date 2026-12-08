@@ -19,7 +19,17 @@ The title screen (`src/ui/title_screen.tscn`) is what the game boots to.
   finished, from its start, with 3 lives. If you'd finished them all, the ending.
 - **NEW GAME** starts a run at the first stage. It asks twice if that would end a
   run. Upgrades, letters and tanks belong to the save, so they carry over.
-- **QUIT GAME**
+- **OPTIONS** -- see [Options](#options) below.
+- **QUIT GAME**, except on the web build, where a browser tab isn't the game's
+  to close.
+
+On the web build the title opens on "CLICK OR PRESS ANY KEY" first: browsers
+play no sound until the player has clicked or pressed something, so that press
+is what starts the music.
+
+Every menu takes the mouse as well as keys and gamepad: point at a row to move
+to it, click to choose it. A click that lands on nothing does nothing. Clicking
+also turns the pages of a cutscene.
 
 The ending is a cutscene (`src/cutscenes/ending.tscn`) with a hero and a dark
 script. Which one plays is worked out by `GameState.ending_code()`; the rule is in
@@ -114,9 +124,29 @@ by the Level. Escape no longer closes the game.
   Picking one equips it and resumes. The equipped one is marked `*`.
 - ENERGY TANK ×n. Using one refills health and leaves the menu open. It's
   refused at full health, so a stray press never wastes one.
+- OPTIONS, over the pause menu; the game stays paused.
 - TITLE SCREEN and QUIT GAME. Both ask for a second press first, since the stage
   in progress starts over when you come back; moving the cursor or unpausing calls
-  it off. QUIT GAME saves, then closes.
+  it off. QUIT GAME saves, then closes, and isn't offered on the web build.
+
+The pointer shows while the menu's up, even when you were aiming with the mouse,
+and a click that closes the menu never fires a shot.
+
+## Options
+
+`src/ui/options_menu.gd`, from the title screen or the pause menu. The values
+live in the `Settings` autoload (`src/autoload/settings.gd`) and are saved to
+`user://settings.cfg` on every change -- on the web, that's the browser's storage.
+
+| Option | |
+| --- | --- |
+| Master / music / sound effects volume | 0-100% in tens. Left/right, the mouse wheel, or click along the bar. Music and sound effects are separate audio buses; any sound that doesn't say otherwise goes to the effects bus |
+| Fullscreen | in a browser, Escape leaves fullscreen |
+| Screen shake | the shake when bosses land and slam |
+| Route panel | the hero / neutral / dark readout. **Off by default** -- a debug view now; the SAVED count at the top is what players go by |
+| Controls | two keyboard keys per action, rebindable. Choose a slot, press the new key. A key taken from another action is removed from it, Escape and Enter can't be bound, and RESET CONTROLS goes back to the shipped keys. Gamepad buttons and the mouse aren't affected |
+
+Settings are kept apart from progress: wiping one doesn't touch the other.
 - Lives, and the letters found so far.
 
 ## Hazards

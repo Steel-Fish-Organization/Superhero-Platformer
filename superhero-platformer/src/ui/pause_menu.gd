@@ -1,12 +1,14 @@
 extends CanvasLayer
 ## Escape / Enter / gamepad Start pauses. Like a Mega Man weapon screen, it's
 ## where you switch between the main gun and the special you're carrying, drink an
-## energy tank, and leave for the title screen or quit the game. It shows lives,
-## tanks and the letters found.
+## energy tank, open the options, and leave for the title screen or quit the
+## game. It shows lives, tanks and the letters found.
 ##
-## Picking a weapon equips it and resumes. Using a tank refills health and
-## leaves the menu open. TITLE SCREEN and QUIT GAME ask twice, since both give up
-## the stage in progress. Pause again to resume without changing anything.
+## Keyboard, gamepad and mouse all work: point at a row and click it, or move
+## and choose with the keys. Picking a weapon equips it and resumes. Using a tank
+## refills health and leaves the menu open. TITLE SCREEN and QUIT GAME ask twice,
+## since both give up the stage in progress. QUIT GAME isn't offered on the web
+## build. Pause again to resume without changing anything.
 ##
 ## The Level adds one to every stage. Drawn with draw_* like the HUD, so it all
 ## lands on whole pixels at 432x240.
@@ -14,7 +16,7 @@ extends CanvasLayer
 signal opened
 signal closed
 
-const PANEL := Rect2(116, 34, 200, 172)
+const PANEL := Rect2(116, 22, 200, 200)
 const BG := Color(0.06, 0.07, 0.12, 0.94)
 const BORDER := Color(0.35, 0.75, 1.0)
 const TEXT := Color(0.85, 0.95, 1.0)
@@ -22,15 +24,20 @@ const DIM := Color(0.42, 0.45, 0.58)
 const CURSOR := Color(1.0, 0.85, 0.35)
 const BAR_EMPTY := Color(0.16, 0.16, 0.26)
 const CONFIRM: Array[StringName] = [&"jump", &"fire", &"interact", &"ui_accept"]
+const ROW_HEIGHT := 15.0
 
 var is_open := false
 var cursor := 0
 ## One entry per selectable row: {"kind": "weapon", "index": i}, {"kind": "tank"},
-## {"kind": "title"} or {"kind": "quit"}.
+## {"kind": "options"}, {"kind": "title"} or {"kind": "quit"}.
 var rows: Array[Dictionary] = []
 ## TITLE SCREEN or QUIT GAME, whichever the cursor is on, was chosen once;
 ## choosing it again leaves. Moving the cursor or closing the menu calls it off.
 var quit_armed := false
+## The options screen, while it's open over this.
+var options_menu: OptionsMenu
+
+var _mouse_mode_before := Input.MOUSE_MODE_VISIBLE
 
 @onready var _canvas: Control = $Draw
 
@@ -42,8 +49,15 @@ func _ready() -> void:
 	_canvas.visible = false
 
 
-func _process(_delta: float) -> void:
-	if Input.is_action_just_pressed(&"pause"):
+# ---------------------------------------------------------------------------
+# input
+# ---------------------------------------------------------------------------
+## Events, unhandled ones only: an options screen on top takes what it uses.
+func _unhandled_input(event: InputEvent) -> void:
+	if options_menu:
+		return
+	if event.is_action_pressed(&"pause") and not (is_open and event.is_action_pressed(&"ui_accept") and _enter_chooses()):
+		get_viewport().set_input_as_handled()
 		if is_open:
 			close()
 		elif can_open():
@@ -51,25 +65,45 @@ func _process(_delta: float) -> void:
 		return
 	if not is_open:
 		return
-	if _pressed([&"move_up", &"ui_up"]):
+	if event is InputEventMouse:
+		var row := row_at((event as InputEventMouse).position)
+		if row >= 0 and row != cursor:
+			move_cursor(row - cursor)
+		var click := event as InputEventMouseButton
+		if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT and row >= 0:
+			choose()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_echo() or not event.is_pressed():
+		return
+	if _is(event, [&"move_up", &"ui_up"]):
 		move_cursor(-1)
-	elif _pressed([&"move_down", &"ui_down"]):
+	elif _is(event, [&"move_down", &"ui_down"]):
 		move_cursor(1)
-	elif _pressed(CONFIRM):
+	elif _is(event, CONFIRM):
 		choose()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+
+## Enter both pauses and confirms. With the menu open it confirms -- except on
+## a weapon row, where choosing one resumes anyway.
+func _enter_chooses() -> bool:
+	return not rows.is_empty() and rows[cursor]["kind"] != "weapon"
+
+
+func _is(event: InputEvent, actions: Array) -> bool:
+	for action in actions:
+		if InputMap.has_action(action) and event.is_action_pressed(action):
+			return true
+	return false
 
 
 func move_cursor(step: int) -> void:
 	cursor = wrapi(cursor + step, 0, rows.size())
 	quit_armed = false
 	_canvas.queue_redraw()
-
-
-func _pressed(actions: Array) -> bool:
-	for action in actions:
-		if InputMap.has_action(action) and Input.is_action_just_pressed(action):
-			return true
-	return false
 
 
 func _player() -> Node:
@@ -101,17 +135,28 @@ func open() -> void:
 			if rows[i]["kind"] == "weapon" and rows[i]["index"] == hero.weapon_index:
 				cursor = i
 	is_open = true
+	quit_armed = false
 	_canvas.visible = true
 	_canvas.queue_redraw()
 	get_tree().paused = true
+	# Mouse aiming hides the pointer; a menu needs it.
+	_mouse_mode_before = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	opened.emit()
 
 
 func close() -> void:
+	if options_menu:
+		_close_options()
 	is_open = false
 	quit_armed = false
 	_canvas.visible = false
 	get_tree().paused = false
+	Input.mouse_mode = _mouse_mode_before
+	# A click that closed the menu is also `fire`: don't let it shoot.
+	var hero := _player()
+	if hero and hero.has_method(&"ignore_fire_until_released"):
+		hero.call(&"ignore_fire_until_released")
 	closed.emit()
 
 
@@ -122,8 +167,10 @@ func _build_rows() -> void:
 		for i in hero.weapons.size():
 			rows.append({"kind": "weapon", "index": i})
 	rows.append({"kind": "tank"})
+	rows.append({"kind": "options"})
 	rows.append({"kind": "title"})
-	rows.append({"kind": "quit"})
+	if Settings.can_quit():
+		rows.append({"kind": "quit"})
 
 
 ## Acts on the row under the cursor.
@@ -139,6 +186,8 @@ func choose() -> void:
 			close()
 		"tank":
 			use_tank()
+		"options":
+			open_options()
 		"title", "quit":
 			if not quit_armed:
 				quit_armed = true
@@ -149,12 +198,28 @@ func choose() -> void:
 				quit_game()
 
 
+func open_options() -> void:
+	if options_menu:
+		return
+	options_menu = OptionsMenu.new()
+	options_menu.closed.connect(_close_options)
+	add_child(options_menu)
+
+
+func _close_options() -> void:
+	if options_menu:
+		options_menu.queue_free()
+		options_menu = null
+	_canvas.queue_redraw()
+
+
 ## Back to the title screen. The run is kept: CONTINUE there restarts this stage.
 func goto_title() -> void:
 	var router := get_node_or_null(^"/root/SceneRouter")
 	if router == null:
 		return
 	close()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	# Nothing should happen to the hero while the screen fades.
 	var hero := _player()
 	if hero:
@@ -185,6 +250,34 @@ func use_tank() -> bool:
 	return true
 
 
+# ---------------------------------------------------------------------------
+# layout
+# ---------------------------------------------------------------------------
+## Baseline of row `i`. Leaving the stage is set a little apart from the rest,
+## and with no special a line says where one comes from.
+func row_y(i: int) -> float:
+	var y := PANEL.position.y + 38.0 + i * ROW_HEIGHT
+	var hero := _player()
+	var no_special: bool = hero != null and hero.special_weapon() == null
+	for j in i + 1:
+		if rows[j]["kind"] == "tank" and no_special:
+			y += ROW_HEIGHT
+		if rows[j]["kind"] == "title":
+			y += 6.0
+	return y
+
+
+## The row under a point on screen, or -1.
+func row_at(point: Vector2) -> int:
+	if point.x < PANEL.position.x + 6.0 or point.x > PANEL.end.x - 6.0:
+		return -1
+	for i in rows.size():
+		var y := row_y(i)
+		if point.y >= y - ROW_HEIGHT + 4.0 and point.y < y + 4.0:
+			return i
+	return -1
+
+
 func _draw_menu() -> void:
 	var font := ThemeDB.fallback_font
 	var hero := _player()
@@ -194,36 +287,36 @@ func _draw_menu() -> void:
 	_canvas.draw_rect(PANEL, BORDER, false, 1.0)
 	_canvas.draw_string(font, PANEL.position + Vector2(78, 16), "PAUSED", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, TEXT)
 
-	var y := PANEL.position.y + 38.0
 	for i in rows.size():
 		var row: Dictionary = rows[i]
 		var x := PANEL.position.x + 18.0
+		var y := row_y(i)
+		var selected := i == cursor
 		# No special yet: say where one comes from, in the slot it would take.
 		if row["kind"] == "tank" and hero and hero.special_weapon() == null:
-			_canvas.draw_string(font, Vector2(x, y), "SPECIAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, DIM)
-			_canvas.draw_string(font, Vector2(x + 96.0, y), "find a canister", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, DIM)
-			y += 15.0
-		if row["kind"] == "title":
-			y += 6.0       # leaving is set apart from the rest
-		if i == cursor:
+			var note_y := y - ROW_HEIGHT
+			_canvas.draw_string(font, Vector2(x, note_y), "SPECIAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, DIM)
+			_canvas.draw_string(font, Vector2(x + 96.0, note_y), "find a canister", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, DIM)
+		if selected:
 			_canvas.draw_string(font, Vector2(x - 10.0, y), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR)
 		match row["kind"]:
 			"weapon":
-				_draw_weapon_row(font, hero, row["index"], Vector2(x, y), i == cursor)
+				_draw_weapon_row(font, hero, row["index"], Vector2(x, y), selected)
 			"tank":
 				var tanks: int = state.tanks if state else 0
 				var full: bool = hero == null or hero.health >= hero.max_health
-				var colour := TEXT if tanks > 0 and not full else DIM
+				var colour := CURSOR if selected else (TEXT if tanks > 0 and not full else DIM)
 				_canvas.draw_string(font, Vector2(x, y), "ENERGY TANK  x%d" % tanks, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, colour)
+			"options":
+				_canvas.draw_string(font, Vector2(x, y), "OPTIONS", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR if selected else TEXT)
 			"title", "quit":
 				var quits: bool = row["kind"] == "quit"
-				if quit_armed and i == cursor:
+				if quit_armed and selected:
 					_canvas.draw_string(font, Vector2(x, y), "QUIT? PRESS AGAIN" if quits else "LEAVE STAGE? PRESS AGAIN",
 						HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.45, 0.4))
 				else:
 					_canvas.draw_string(font, Vector2(x, y), "QUIT GAME" if quits else "TITLE SCREEN",
-						HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR if i == cursor else TEXT)
-		y += 15.0
+						HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR if selected else TEXT)
 
 	# What you're carrying.
 	var foot := PANEL.end.y - 22.0

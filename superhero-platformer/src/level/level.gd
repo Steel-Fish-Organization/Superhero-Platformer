@@ -128,6 +128,7 @@ func _find_child_in_group(group: StringName) -> Node:
 func _start_music() -> void:
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "Music"
+	_music_player.bus = &"Music"
 	_music_player.volume_db = music_volume_db
 	add_child(_music_player)
 	resume_music()

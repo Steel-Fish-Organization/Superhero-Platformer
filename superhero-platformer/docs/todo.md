@@ -15,9 +15,8 @@ Working as intended for testing (Dec 2026), but may change.
       hold doesn't switch weapons. `Player.give_special()` in `src/player.gd`.
 - [ ] **Escape does nothing during cutscenes or on the game over screen.** Could
       skip or pause a cutscene. `src/cutscenes/cutscene.gd`, `src/ui/game_over.gd`.
-- [ ] **R respawns you for free**, without costing a life. Handy for testing, but
-      it works in exported builds too. Make it debug-only before sharing a build
-      with players. The `restart` action in `src/player.gd`.
+- [x] **R respawns you for free**, without costing a life. Now debug builds only
+      (running from the editor), so the itch.io build doesn't have it.
 
 - [ ] **NEW GAME keeps upgrades, letters and tanks.** Good for replaying the other
       path, but a second playtester on the same machine starts powered up. Until
@@ -56,6 +55,11 @@ Working as intended for testing (Dec 2026), but may change.
 - [ ] **Separate second stages per path?** The old plan had Rooftops (hero),
       Midnight Transit (neutral) and Undercity (dark). `gen_power_plant.gd` could
       build variants of the Power Plant for each if the branch should show more.
-- [ ] **The HUD's hero/neutral/dark panel** covers the bottom-right of the
-      screen, where it can hide spikes and enemies. It hides during boss fights
-      already; it probably wants to be smaller everywhere.
+- [x] **The HUD's hero/neutral/dark panel** is off by default now: a debug view,
+      switched on with ROUTE PANEL in the options.
+- [ ] **The earned-upgrades list** in the HUD's bottom-left sits over the floor
+      once you have a few. Could move into the pause menu.
+- [ ] **Escape on the web build** leaves fullscreen before the game sees it. Enter
+      pauses too, and the title screen says so.
+- [ ] **Saves on the web** live in the browser. A player who clears site data, or
+      plays in a private window, starts over.

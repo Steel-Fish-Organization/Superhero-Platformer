@@ -19,8 +19,8 @@ Two control layouts, both live at once:
 | aim | mouse | mouse |
 | interact / rescue | **E** | **E** |
 | next weapon | **Q** | **Q** |
-| respawn | **R** | **R** |
-| pause (quit from there) | **Esc** or Enter | **Esc** or Enter |
+| respawn (debug builds only) | **R** | **R** |
+| pause (options and quitting are in there) | **Esc** or Enter | **Esc** or Enter |
 
 In a cutscene, jump, fire, interact or **Enter** advances the page.
 
@@ -502,6 +502,18 @@ is throwaway, but stop using it once you start editing the scene in the editor.
 > `danger_time` set to 5 seconds. Running `gen_level.gd` today would throw both
 > away. Either port those two changes into the generator, or retire it and edit
 > the scene by hand from here on.
+
+## Web build (itch.io)
+
+The game exports to the web for itch.io. Full steps, and what's different in a
+browser, are in `docs/web-build.md`. In short:
+
+```bash
+godot --headless --path . --export-release "Web" builds/web/index.html
+```
+
+then zip what's in `builds/web/` (with `index.html` at the top of the zip) and
+upload it to itch.io as an HTML game. `builds/` is ignored by git and by Godot.
 
 ## Where this is going
 
