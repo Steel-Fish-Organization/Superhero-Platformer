@@ -1,6 +1,7 @@
 extends GameTest
-## M2: the stage graph. Where each outcome leads, that every stage it names
-## actually exists, and that a whole run through the tree is remembered.
+## M2: the full game's stage graph. Where each outcome leads, that every stage it
+## names actually exists, and that a whole run through the tree is remembered.
+## The prototype's shorter graph is test_shell's business.
 ##
 ## Nothing here changes scenes: the suite checks where the goal *would* send you,
 ## which is the part that can be wrong. Actually loading each stage is what the
@@ -16,6 +17,7 @@ func setup() -> void:
 	if state:
 		state.save_path = "user://test_graph.json"
 		state.reset(true)
+		state.graph = load(state.FULL_GRAPH_PATH)
 		graph = state.graph
 	goal = get_first_node_in_group(&"stage_goal")
 	if goal:
@@ -104,7 +106,7 @@ func step(f: int) -> bool:
 				state.outcome_of(&"greybox"))
 			check("but your best rescue count is untouched",
 				state.stage_record(&"greybox")["saved"] >= 0)
-			check("and the history keeps both runs", state.path_history == ["H", "D"],
+			check("and a replay counts once, not as an extra stage", state.path_history == ["D"],
 				str(state.path_history))
 
 		# all of it survives a save and reload
@@ -114,7 +116,7 @@ func step(f: int) -> bool:
 		18:
 			check("progress loads", state.load_game())
 			check("outcomes came back", state.outcome_of(&"greybox") == "D")
-			check("the path history came back", state.path_history == ["H", "D"],
+			check("the path history came back", state.path_history == ["D"],
 				str(state.path_history))
 			state.reset(true)
 			return true

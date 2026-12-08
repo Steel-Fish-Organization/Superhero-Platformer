@@ -1,0 +1,186 @@
+extends SceneTree
+## Builds levels/power_plant.tscn, the second stage: POWER PLANT.
+##
+##     godot --headless --path . --script tools/gen_power_plant.gd
+##
+## WARNING: this OVERWRITES levels/power_plant.tscn. Once you start editing the
+## scene in the Godot editor, stop running this or you'll lose those edits.
+##
+## The Mega Man stage formula, short: an entrance, a drop, a mid-boss behind a
+## shutter, one more trick, a checkpoint in the boss corridor, then two
+## shutters and the boss. Like Wood Man's stage in Mega Man 2, which puts a
+## guard dog in a room of its own halfway through.
+##
+##   cols   0 .. 1        2         3          4          5         6
+##   row 0  [ A entrance ][ B drop ]
+##   row 1                [ shaft  ][ C mid-  ][ D hooks ][ E      ][ F boss ]
+##                                    boss       spikes    corridor
+##
+##   A  walk in; a moving platform over a pit; Gus and the Ricochet canister
+##   B  a drop shaft; Nell on a ledge partway down, if you steer for her
+##   C  HIVE GUARD. The shutter shuts behind you; the far one opens when it's
+##      beaten
+##   D  hooks over a long spike pit; Kit at the far end, on a clock
+##   E  the boss corridor: a shutter in, a checkpoint, capsules
+##   F  BULWARK. Beat it and the exit opens
+##
+## The path you arrive on changes who's here (docs/three-paths.md §6): a hero
+## arrival finds Wren in D as well, a dark one finds Kit already gone and more
+## enemies in the way.
+
+const FA := 24         # floor row in the upper screens (rows 0-29)
+const F := 54          # floor row in the lower screens (rows 30-59)
+const BOTTOM := 59
+
+var b: LevelBuilder
+
+
+func _initialize() -> void:
+	b = LevelBuilder.new("PowerPlant", &"power_plant", "res://assets/8Bit-Sounds/Songs/Helpless ( underground level ).mp3")
+	b.room("RoomA", Vector2i(0, 0), Vector2i(2, 1))
+	b.room("RoomB", Vector2i(2, 0), Vector2i(1, 2))
+	b.room("RoomC", Vector2i(3, 1))
+	b.room("RoomD", Vector2i(4, 1))
+	b.room("RoomE", Vector2i(5, 1))
+	b.room("RoomF", Vector2i(6, 1))
+	b.backdrop(0, 107, 0, 29)
+	b.backdrop(108, 377, 0, BOTTOM)
+
+	_room_a()
+	_room_b()
+	_room_c()
+	_room_d()
+	_room_e()
+	_room_f()
+	_populations()
+	b.player_spawn(3, FA)
+	b.save("res://levels/power_plant.tscn")
+	quit()
+
+
+# ---------------------------------------------------------------------------
+# A -- the entrance, two screens
+# ---------------------------------------------------------------------------
+func _room_a() -> void:
+	b.block(0, 0, 0, FA - 1)                  # back wall
+	b.ground(0, 37, FA, 29)
+	b.ground(54, 107, FA, 29)                 # the pit is 38..53
+
+	b.enemy("walker", 16, FA)
+	b.enemy("flyer", 28, FA - 9)
+
+	# A platform runs the width of the pit and back. Its ends tuck over the
+	# ground on both sides, so there's never a gap to step into: step on,
+	# ride, step off.
+	b.platform(36, FA, Vector2(15, 0), 3.0)
+	b.cache(52, FA - 10, "double_jump")       # jump from the platform's far end
+
+	# A raised ledge with someone on it, and the Ricochet canister.
+	b.block(66, 76, FA - 4, FA - 1)
+	b.civilian(70, FA - 4, {&"display_name": "Gus"})
+	b.canister(74, FA - 4, "ricochet")
+
+	b.enemy("hopper", 85, FA)
+	b.enemy("walker", 97, FA)
+
+
+# ---------------------------------------------------------------------------
+# B -- a drop shaft, two screens tall
+# ---------------------------------------------------------------------------
+func _room_b() -> void:
+	b.ground(108, 121, FA, 29)                # the ledge you walk out on
+	b.block(108, 108, FA + 2, F - 1)          # the shaft's left wall
+	b.block(161, 161, 0, F - 7)               # right wall, over C's doorway
+	b.ground(108, 161, F, BOTTOM)
+
+	b.sign("DROP DOWN", 114, FA - 6)
+	# Nell is on a ledge in the nook under the one you walked out on. Fall
+	# straight and you miss her; steer left as you drop and you land beside her.
+	b.block(109, 120, 40, 40)
+	b.civilian(112, 40, {&"display_name": "Nell", &"danger_time": 15.0})
+	# A take-a-run-at-it ledge on the far side, with an upgrade.
+	b.block(146, 160, 34, 34)
+	b.cache(152, 34, "hook_boost")
+
+	b.enemy("drone", 138, 46)
+	b.checkpoint(114, F)
+
+
+# ---------------------------------------------------------------------------
+# C -- the mid-boss room
+# ---------------------------------------------------------------------------
+func _room_c() -> void:
+	b.ground(162, 215, F, BOTTOM)
+	b.block(162, 163, 30, F - 7)              # wall over the way in
+	b.block(214, 215, 30, F - 7)              # wall over the way out
+	# Two platforms to get out from under it.
+	b.oneway(171, 176, F - 6)
+	b.oneway(201, 206, F - 6)
+
+	b.arena("MidBossArena", Vector2i(3, 1), "res://src/bosses/hive_guard.tscn", 189, 41)
+	b.shutter("EntryDoor", 162, F - 6, F - 1)
+	b.shutter("ExitDoor", 214, F - 6, F - 1)
+	b.leave()
+
+
+# ---------------------------------------------------------------------------
+# D -- hooks over a long spike pit, after a checkpoint
+# ---------------------------------------------------------------------------
+func _room_d() -> void:
+	b.ground(216, 269, F, BOTTOM)
+	b.checkpoint(219, F)
+	# Twenty tiles of spikes, sunk three deep. Too far for any jump: the hooks
+	# are the way over, ten tiles apart so a held jump carries you between.
+	b.clear(226, 245, F, F + 2)
+	b.hazard(226, 245, F + 2)
+	b.hook(229, F - 8)
+	b.hook(239, F - 8)
+	b.enemy("walker", 256, F)
+
+
+# ---------------------------------------------------------------------------
+# E -- the boss corridor
+# ---------------------------------------------------------------------------
+func _room_e() -> void:
+	b.ground(270, 323, F, BOTTOM)
+	b.block(270, 323, 30, F - 7)              # low ceiling
+	b.shutter("CorridorDoor", 270, F - 6, F - 1)
+	b.checkpoint(278, F)
+	b.pickup(294, F, Pickup.Kind.HEALTH_LARGE)
+	b.pickup(300, F, Pickup.Kind.ENERGY_LARGE)
+
+
+# ---------------------------------------------------------------------------
+# F -- the boss room
+# ---------------------------------------------------------------------------
+func _room_f() -> void:
+	b.ground(324, 377, F, BOTTOM)
+	b.block(324, 325, 30, F - 7)
+	b.block(376, 377, 30, F - 1)              # end wall
+
+	b.arena("BossArena", Vector2i(6, 1), "res://src/bosses/bulwark.tscn", 365, F)
+	b.shutter("EntryDoor", 324, F - 6, F - 1)
+	var goal := b.spawn("res://src/level/stage_goal.tscn", "Exit", 350, F)
+	goal.name = "Exit"
+	b.leave()
+
+
+## Who's here depends on how you got here.
+func _populations() -> void:
+	# A hero arrival: Wren, on a ledge past the spikes.
+	b.population("Pop_Hero", ["H"])
+	b.oneway(250, 255, F - 7)
+	b.civilian(252, F - 7, {&"display_name": "Wren"})
+	b.end_population()
+
+	# Kit is here unless you arrived dark, in which case you were too late.
+	b.population("Pop_HeroNeutral", ["H", "N"], true)
+	b.civilian(262, F, {&"display_name": "Kit", &"danger_time": 12.0})
+	b.end_population()
+
+	# A dark arrival finds more in the way.
+	b.population("Pop_Dark", ["D"])
+	b.enemy("walker", 22, FA)
+	b.enemy("walker", 90, FA)
+	b.enemy("turret", 264, F)
+	b.end_population()

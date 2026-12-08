@@ -1,13 +1,18 @@
 extends CanvasLayer
 ## Fade-to-black scene changes. Autoloaded as `SceneRouter`.
 ##
-## Lifted from the reference/full-framework branch and trimmed to what this
-## branch has: no title, file select or ending scenes yet. Always change scenes
-## through here rather than calling change_scene_to_file directly, so the fade,
-## the unpause and the "already loading" guard stay in one place.
+## Lifted from the reference/full-framework branch. Always change scenes through
+## here rather than calling change_scene_to_file directly, so the fade, the
+## unpause and the "already loading" guard stay in one place.
+##
+## A run goes title -> stage -> outro -> stage -> ... -> ending -> ending card ->
+## title.
 
 signal transition_started(target: String)
 signal transition_finished(target: String)
+
+const TITLE_SCENE := "res://src/ui/title_screen.tscn"
+const ENDING_CARD_SCENE := "res://src/ui/ending_card.tscn"
 
 @onready var _fade: ColorRect = $Fade
 
@@ -15,6 +20,8 @@ signal transition_finished(target: String)
 ## stage to load once it's over.
 var cutscene_outcome := ""
 var cutscene_next: StringName = &""
+## The cutscene playing is the run's ending, so the ending card comes after it.
+var _playing_ending := false
 
 var _busy := false
 
@@ -77,21 +84,54 @@ func play_cutscene(path: String, outcome_code: String, next_stage: StringName) -
 	change_scene(path)
 
 
-## Called by a cutscene on its last line. With no stage to go to, the run is
-## over, and there's no ending screen yet, so it starts again from the top.
+func goto_title() -> void:
+	change_scene(TITLE_SCENE)
+
+
+## Plays the ending this run has earned, then its card, then the title screen.
+func goto_ending() -> void:
+	var state := get_node_or_null(^"/root/GameState")
+	if state == null or state.graph == null or not ResourceLoader.exists(state.graph.ending):
+		push_error("SceneRouter: the stage graph has no ending to play.")
+		goto_title()
+		return
+	_playing_ending = true
+	play_cutscene(state.graph.ending, state.ending_code(), &"")
+
+
+## Picks a saved run back up where it stands.
+func continue_run() -> void:
+	var state := get_node_or_null(^"/root/GameState")
+	if state == null:
+		return
+	var stage: StringName = state.resume_run()
+	if stage == &"":
+		goto_ending()
+	else:
+		goto_stage(stage)
+
+
+## Called by a cutscene on its last line: on to the next stage, or to the ending
+## when that was the last one. A cutscene played on its own goes to the title.
 func finish_cutscene() -> void:
 	var next := cutscene_next
+	var was_ending := _playing_ending
+	_playing_ending = false
 	cutscene_outcome = ""
 	cutscene_next = &""
 	# A cutscene with nothing to show ends before its own fade-in has finished.
 	while _busy:
 		await transition_finished
-	if next == &"":
-		var state := get_node_or_null(^"/root/GameState")
-		if state == null or state.graph == null:
-			return
-		next = state.graph.first_stage
-	goto_stage(next)
+	if next != &"":
+		goto_stage(next)
+		return
+	var state := get_node_or_null(^"/root/GameState")
+	if was_ending:
+		change_scene(ENDING_CARD_SCENE)
+	elif state and state.run_is_over():
+		goto_ending()
+	else:
+		goto_title()
 
 
 func reload_stage() -> void:

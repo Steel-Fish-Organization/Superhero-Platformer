@@ -32,8 +32,11 @@ const WORD := "GUARDIAN"
 const WORD_REWARD_ID := &"word_reward"
 
 const UPGRADE_DIR := "res://src/rescue/upgrades"
-## The shape of the game: which stage follows which, per outcome.
-const GRAPH_PATH := "res://src/core/stage_graph.tres"
+## The shape of the game: which stage follows which, per outcome. The prototype
+## is two stages a run; the full game is four. Switching is this one line.
+const FULL_GRAPH_PATH := "res://src/core/stage_graph.tres"
+const PROTOTYPE_GRAPH_PATH := "res://src/core/prototype_graph.tres"
+const GRAPH_PATH := PROTOTYPE_GRAPH_PATH
 
 ## stage_id -> {"saved": int, "total": int, "lost": int}
 var stages: Dictionary = {}
@@ -44,9 +47,17 @@ var letters: Array[String] = []
 ## count: a player who first cleared a stage as a hero has to be able to go back
 ## and take the dark route afterwards.
 var outcomes: Dictionary = {}
-## Every stage finish this run, in order: ["H", "N", "N", "D"]. The ending reads
-## this once endings exist (M4).
+## How each stage of this run was finished, in order: ["H", "N"]. The ending
+## reads this -- see ending_code().
 var path_history: Array[String] = []
+## The stage behind each entry of `path_history`. Finishing one of them a second
+## time rewinds the run to there, so a replay never counts as an extra stage.
+var path_stages: Array[StringName] = []
+## A run is under way, so the title screen can offer CONTINUE. Where it stands
+## follows from `path_stages`; see resume_stage().
+var run_active := false
+## The endings reached so far, "H" and "D". Permanent, like upgrades.
+var endings_seen: Array[String] = []
 ## How the stage you're in now was reached: the outcome of the stage before it.
 ## Levels read this to decide which population to spawn. Empty on the first
 ## stage of a run, or when a level is played on its own.
@@ -202,7 +213,15 @@ func stage_record(stage_id: StringName) -> Dictionary:
 ## the one the stage graph follows.
 func record_outcome(stage_id: StringName, code: String) -> void:
 	outcomes[stage_id] = code
-	path_history.append(code)
+	# A level that isn't in the graph (a test room) is no part of the run.
+	if graph == null or graph.has_stage(stage_id):
+		var again := path_stages.find(stage_id)
+		if again >= 0:
+			path_stages.resize(again)
+			path_history.resize(again)
+		path_stages.append(stage_id)
+		path_history.append(code)
+		run_active = true
 	# Whatever you did here is how you'll arrive wherever you go next.
 	arrived_as = code
 	stage_finished.emit(stage_id, code)
@@ -332,11 +351,60 @@ func use_tank() -> bool:
 ## the ending reads only this run. Upgrades, letters, tanks and each stage's
 ## best record are permanent and stay.
 func start_new_run() -> void:
-	path_history.clear()
-	arrived_as = ""
+	_clear_path()
+	run_active = true
 	current_stage_id = graph.first_stage if graph else &""
 	set_special(null, 0)
 	refill_lives()
+	_autosave()
+
+
+func _clear_path() -> void:
+	path_history.clear()
+	path_stages.clear()
+	arrived_as = ""
+	run_active = false
+
+
+## The stage a continued run picks up at: the one after the last stage finished.
+## Empty when the run has nowhere left to go, and only its ending to show.
+func resume_stage() -> StringName:
+	if path_stages.is_empty():
+		return graph.first_stage if graph else &""
+	return next_stage_after(path_stages[-1], path_history[-1])
+
+
+## Every stage of this run is finished; what's left is the ending.
+func run_is_over() -> bool:
+	return run_active and not path_stages.is_empty() and resume_stage() == &""
+
+
+## Gets ready to pick the run back up, with a full stock of lives, and returns
+## the stage to load. Empty means the ending is next.
+func resume_run() -> StringName:
+	arrived_as = path_history[-1] if not path_history.is_empty() else ""
+	refill_lives()
+	return resume_stage()
+
+
+## Which ending this run has earned, "H" or "D". The last stage decides it, so
+## there's always a way back, and always a way to fall. A neutral finish settles
+## nothing: it keeps the path you came in on. Neutral all the way is dark -- you
+## could have helped every time, and walked past.
+func ending_code() -> String:
+	for i in range(path_history.size() - 1, -1, -1):
+		if path_history[i] != "N":
+			return path_history[i]
+	return "D"
+
+
+## The ending has been shown: remember it, and close the run.
+func finish_run() -> void:
+	var code := ending_code()
+	if not endings_seen.has(code):
+		endings_seen.append(code)
+	_clear_path()
+	set_special(null, 0)
 	_autosave()
 
 
@@ -359,6 +427,9 @@ func save_game() -> bool:
 		"stages": stages,
 		"outcomes": outcomes,
 		"path_history": path_history,
+		"path_stages": path_stages.map(func(id: StringName) -> String: return String(id)),
+		"run_active": run_active,
+		"endings_seen": endings_seen,
 		"arrived_as": arrived_as,
 		"current_stage": String(current_stage_id),
 		"letters": letters,
@@ -394,7 +465,16 @@ func load_game() -> bool:
 	for key in data.get("outcomes", {}):
 		outcomes[StringName(key)] = String(data["outcomes"][key])
 	path_history.assign(data.get("path_history", []))
+	path_stages.clear()
+	for id in data.get("path_stages", []):
+		path_stages.append(StringName(id))
 	arrived_as = String(data.get("arrived_as", ""))
+	run_active = bool(data.get("run_active", false))
+	endings_seen.assign(data.get("endings_seen", []))
+	# A run this build can't follow -- saved before stages were noted, or on a
+	# graph with other stages -- is dropped. Everything earned stays.
+	if path_stages.size() != path_history.size() or (graph and not path_stages.all(graph.has_stage)):
+		_clear_path()
 	current_stage_id = StringName(data.get("current_stage", ""))
 	letters.assign(data.get("letters", []))
 	unlocked.clear()
@@ -415,8 +495,8 @@ func quit_game() -> void:
 func reset(erase_file := false) -> void:
 	stages.clear()
 	outcomes.clear()
-	path_history.clear()
-	arrived_as = ""
+	_clear_path()
+	endings_seen.clear()
 	letters.clear()
 	unlocked.clear()
 	tanks = 0

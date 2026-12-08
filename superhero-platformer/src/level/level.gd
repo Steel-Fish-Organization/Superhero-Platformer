@@ -126,16 +126,40 @@ func _find_child_in_group(group: StringName) -> Node:
 
 
 func _start_music() -> void:
-	if music == null:
-		return
-	if &"loop" in music:
-		music.set(&"loop", true)
 	_music_player = AudioStreamPlayer.new()
 	_music_player.name = "Music"
-	_music_player.stream = music
 	_music_player.volume_db = music_volume_db
 	add_child(_music_player)
+	resume_music()
+
+
+## Swaps in another track, looped -- a boss fight's, say.
+func play_music(stream: AudioStream) -> void:
+	if _music_player == null or stream == null:
+		return
+	if &"loop" in stream:
+		stream.set(&"loop", true)
+	# A .wav loops by its loop mode rather than a flag.
+	if stream is AudioStreamWAV and (stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_DISABLED:
+		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		(stream as AudioStreamWAV).loop_end = int((stream as AudioStreamWAV).get_length() * (stream as AudioStreamWAV).mix_rate)
+	if _music_player.stream == stream and _music_player.playing:
+		return
+	_music_player.stream = stream
 	_music_player.play()
+
+
+func stop_music() -> void:
+	if _music_player:
+		_music_player.stop()
+
+
+## Back to the stage's own track.
+func resume_music() -> void:
+	if music:
+		play_music(music)
+	else:
+		stop_music()
 
 
 # ---------------------------------------------------------------------------

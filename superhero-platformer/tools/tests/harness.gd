@@ -28,8 +28,13 @@ var _held: Array[StringName] = []
 
 func _initialize() -> void:
 	keep_saves_safe(self)
-	level = load(LEVEL).instantiate()
+	level = load(level_path()).instantiate()
 	root.add_child(level)
+
+
+## Override to run a suite on another level.
+func level_path() -> String:
+	return LEVEL
 
 
 ## Points GameState at a throwaway file with autosave off, so no suite ever

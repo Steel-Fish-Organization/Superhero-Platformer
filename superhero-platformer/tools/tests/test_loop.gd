@@ -200,9 +200,10 @@ func step(f: int) -> bool:
 			player.select_weapon(0)
 			menu.open()
 			check("pausing stops the game", paused)
-			check("it lists both weapons, the tanks and quit", menu.rows.size() == player.weapons.size() + 2
+			check("it lists both weapons, the tanks, the title and quit", menu.rows.size() == player.weapons.size() + 3
+				and menu.rows[-2]["kind"] == "title"
 				and menu.rows[-1]["kind"] == "quit")
-			menu.cursor = menu.rows.size() - 2
+			menu.cursor = menu.rows.size() - 3
 			menu.choose()
 			check("a tank refills health", player.health == player.max_health, "hp=%d" % player.health)
 			check("and is used up", state.tanks == 0)
@@ -214,6 +215,9 @@ func step(f: int) -> bool:
 			check("QUIT GAME asks before it quits", menu.quit_armed and menu.is_open)
 			menu.move_cursor(-1)
 			check("moving away calls it off", not menu.quit_armed)
+			menu.choose()
+			check("so does TITLE SCREEN", menu.quit_armed and menu.is_open and not router.is_busy())
+			menu.move_cursor(-1)
 			menu.cursor = 1
 			menu.choose()
 			check("picking the special equips it", player.weapon_index == 1)

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="StageGraph" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/core/stage_graph.gd" id="1_graph"]
+
+[resource]
+script = ExtResource("1_graph")
+first_stage = &"foundry"
+stages = {
+&"foundry": {
+"name": "FOUNDRY DISTRICT",
+"H": &"power_plant",
+"N": &"power_plant",
+"D": &"power_plant"
+},
+&"power_plant": {
+"name": "POWER PLANT",
+"H": &"",
+"N": &"",
+"D": &""
+}
+}

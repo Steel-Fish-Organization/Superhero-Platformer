@@ -3,9 +3,9 @@ extends Area2D
 ## The way out. Touching it ends the stage and settles how the run counted:
 ## hero, neutral or dark, read off the RescueTracker's numbers.
 ##
-## In M1 that's where it stops -- the outcome is recorded and shown, and the hero
-## is held in place. Once the stage graph exists (M2), this is also what asks it
-## where to go next. See docs/three-paths.md.
+## The outcome is recorded and shown with the hero held in place, then the stage
+## graph says where it leads: another stage, or the ending. See
+## docs/three-paths.md.
 
 ## The outcome is settled; the HUD shows it, and the router acts on it.
 signal stage_finished(code: String, outcome_name: String)
@@ -30,6 +30,9 @@ var finished := false
 var outcome_code := ""
 ## Where this outcome leads, from the stage graph. Empty ends the run.
 var next_stage_id: StringName = &""
+## This was the run's last stage, so the ending follows. A level the graph
+## doesn't know, like a test room, leads nowhere and ends nothing.
+var ends_run := false
 
 var _pulse := 0.0
 
@@ -70,17 +73,19 @@ func _finish(player: Node) -> void:
 	if state and tracker:
 		state.record_outcome(tracker.stage_id, outcome_code)
 		next_stage_id = state.next_stage_after(tracker.stage_id, outcome_code)
+		ends_run = next_stage_id == &"" and state.graph != null and state.graph.has_stage(tracker.stage_id)
 
 	if hold_player and player:
 		player.set(&"frozen", true)
 	stage_finished.emit(outcome_code, name_of)
 
-	if auto_advance and (next_stage_id != &"" or outro != ""):
+	if auto_advance and (next_stage_id != &"" or ends_run or outro != ""):
 		_travel.call_deferred()
 
 
 ## Holds the result on screen for a moment, then hands over to the router: the
-## outro first if there is one, which goes on to the next stage when it's done.
+## outro first if there is one, which goes on to the next stage (or the ending)
+## when it's done.
 ## The hero is already frozen, so the pause reads as the stage ending rather
 ## than as the game hanging.
 func _travel() -> void:
@@ -93,6 +98,8 @@ func _travel() -> void:
 		return
 	if outro != "":
 		router.play_cutscene(outro, outcome_code, next_stage_id)
+	elif ends_run:
+		router.goto_ending()
 	else:
 		router.goto_stage(next_stage_id)
 

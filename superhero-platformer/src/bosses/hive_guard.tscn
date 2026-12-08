@@ -1,0 +1,26 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/bosses/hive_guard.gd" id="1_hive"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/angy_wasp_bot.png" id="2_wasp"]
+
+[sub_resource type="CircleShape2D" id="Circle_body"]
+radius = 15.0
+
+[node name="HiveGuard" type="CharacterBody2D"]
+collision_layer = 4
+script = ExtResource("1_hive")
+boss_name = "HIVE GUARD"
+bar_color = Color(1, 0.6, 0.2, 1)
+max_health = 20
+contact_damage = 4
+use_gravity = false
+
+[node name="Sprite" type="Sprite2D" parent="."]
+modulate = Color(1, 0.82, 0.7, 1)
+scale = Vector2(2, 2)
+texture = ExtResource("2_wasp")
+hframes = 7
+vframes = 4
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("Circle_body")

@@ -1,8 +1,9 @@
 extends SceneTree
-## Walks a whole run through the graph for real: loads the opening stage with the
+## Walks a whole run through the full game's graph for real: loads the opening stage with the
 ## router, finishes each stage with a chosen outcome, and lets it travel. The
 ## test suites deliberately never change scenes, so this is the one that proves
-## the router, the stubs and the graph work together.
+## the router, the stubs and the graph work together. smoke_prototype.gd does the
+## same for the prototype, title screen and endings included.
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/smoke_route.gd
 
@@ -31,6 +32,7 @@ func _physics_process(_delta: float) -> bool:
 	if frame == 1:
 		# Autoloads have not run _ready during _initialize, so the graph is only
 		# there from the first frame onwards.
+		state.graph = load(state.FULL_GRAPH_PATH)
 		router.goto_stage(state.graph.first_stage)
 		return false
 	if frame < 40 or router == null or router.is_busy():

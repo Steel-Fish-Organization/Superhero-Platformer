@@ -3,10 +3,11 @@
 How many people you get out of a stage decides where you go next: hero, neutral
 or dark, worked out at the exit, Shadow the Hedgehog style.
 
-**Status:** M1, M2 and M3 are built — the outcome rule, the exit, the objectives
-panel, the stage graph, the router and per-path populations. The two jobs that
+**Status:** M1 to M4 are built — the outcome rule, the exit, the objectives
+panel, the stage graph, the router, per-path populations and the endings. The two jobs that
 blocked content (the upgrade/cache split and the level contract) are done too.
-What's left is endings, bosses and content; [§11](#11-everything-still-to-do)
+The prototype's two stages and its bosses are built too ([levels.md](levels.md)).
+What's left is content for the full game; [§11](#11-everything-still-to-do)
 lists every stage and system still outstanding. The Mega Man-style loop around
 all this — lives, drops, weapon energy, pause — is in
 [gameplay-loop.md](gameplay-loop.md). Things to revisit and the prototype checklist
@@ -15,7 +16,7 @@ are in [todo.md](todo.md).
 **Decided (Nov 2026):** hero stays strict (`saved == total`); a run stays at the
 reduced four stages; the prototype gets a short neutral stage of its own;
 weapons follow the Darkwing Duck model (main gun + one special from canisters,
-see [gameplay-loop.md](gameplay-loop.md)).
+see [gameplay-loop.md](gameplay-loop.md)); the last stage decides the ending (§8, M4).
 
 This file is the canonical copy. There's a formatted version at
 <https://claude.ai/artifact/GYPDRgz3g2tnVYUiH7xNNa> that will drift; trust this one.
@@ -252,10 +253,28 @@ One stage, three ways to play it, chosen by the path you walked in on.
 - Dev keys F6 / F7 / F8 replay the current stage as a hero / neutral / dark arrival
 - `tools/tests/test_populations.gd`
 
-### M4 — Endings
+### M4 — Endings — **done**
 
-The path history picks an ending. 3 acts x 3 outcomes is 27 histories; map them
-to five or six endings by majority, with the final act weighted heaviest.
+Two endings, hero and dark, picked by `GameState.ending_code()`. **The last stage
+decides.** A neutral finish settles nothing, so it keeps the path you came in on:
+
+| Last stage | Ending |
+| --- | --- |
+| Hero | Hero, even after a dark stage |
+| Dark | Dark, even after a hero stage |
+| Neutral | whichever path you came in on |
+| Neutral every time | Dark: you could have helped each time, and walked past |
+
+The rule works for a run of any length. The stage graph names its ending cutscene,
+so the prototype and the full game can have different ones. More than two endings
+means a richer `ending_code()`, and is still open (§9).
+
+**The prototype's route** is `src/core/prototype_graph.tres`: Foundry District,
+then Power Plant whatever the outcome, then the ending. The branch shows in who's
+at the Power Plant rather than in which stage it is (§6, and
+[levels.md](levels.md)). The full
+game's graph is untouched in `stage_graph.tres`. `GRAPH_PATH` in
+`src/autoload/game_state.gd` picks which one is played.
 
 ### How levels plug together
 
@@ -372,8 +391,7 @@ The greybox, counted three ways:
 
 | | What | Blocked on |
 | --- | --- | --- |
-| **M4** | Endings: the path history picks one of five or six | nothing — can be built now |
-| **M5** | Content: turning 7 stubs into real stages | the two jobs below |
+| **M5** | Content: turning 7 stubs into real stages | nothing — can be built now |
 
 ### Two jobs before real content
 
@@ -385,7 +403,9 @@ caches: its tiles are mid-rebuild, so caches are left for whoever's rebuilding i
 
 ### Stages
 
-All eight exist and route correctly. Only the greybox has content.
+All eight exist and route correctly. Only the greybox has content. The
+prototype has its own two stages, `foundry` and `power_plant`, outside this
+table; see [levels.md](levels.md).
 
 | Stage | Act | Reached by | State |
 | --- | --- | --- | --- |
@@ -408,11 +428,11 @@ Ordered roughly by how much the design above depends on them.
 
 | System | Why it matters | Notes |
 | --- | --- | --- |
-| **Bosses** | every act needs one, and the alert level is supposed to make them harder | `reference/full-framework` has `boss.gd`, `boss_arena.gd` and a finished boss to borrow |
+| **Bosses** | **built** — a mid-boss and a stage boss in the Power Plant; the alert level speeds them up | `src/bosses/`, [levels.md](levels.md) |
 | **Upgrade caches** | **built** — §4 | `src/items/upgrade_cache.tscn` |
 | **Hazards** | **built** — spikes, fire and electric, optionally on a cycle; they kill civilians too (`Cause.HAZARD`) | `src/level/hazard.tscn` |
-| **Endings** | M4; what the path history is *for* | reference has `ending.gd` |
-| **Menus, pause, game over** | pause and game over **built** ([gameplay-loop.md](gameplay-loop.md)); title screen still to do | reference has a title screen |
+| **Endings** | **built** — M4; the two scripts are first drafts | `src/cutscenes/ending.tscn` |
+| **Menus, pause, game over** | **built** — [gameplay-loop.md](gameplay-loop.md) | |
 | **Comic outros** | **built** — see below | `src/cutscenes/`, one script per outcome |
 | **Save slots** | one save file today, no file select | reference has `save_system.gd` with three slots |
 | **Lives and continues** | **built** — [gameplay-loop.md](gameplay-loop.md) | |
@@ -457,11 +477,6 @@ worth a playtest pass to confirm it's the intended balance.
 
 ### Known rough edges
 
-- The run has no end: the citadel's successors are empty, so you stop there.
-- `path_history` is cleared by `GameState.start_new_run()` (game over → RESTART
-  RUN), but nothing else starts a run yet; a title screen should call it.
-- Replaying a stage re-appends to `path_history`, so the ending will read a
-  longer history than the run actually was. Same fix.
 - Nothing shows which path you arrived on while you play it — you can only tell
   from who's there.
 - `src/cutscenes/sample_stage_outro.tscn` looks like a scratch copy of the

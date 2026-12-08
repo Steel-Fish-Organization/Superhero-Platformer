@@ -45,6 +45,11 @@ var _energy := 0
 var _max_energy := 28
 var _energy_colour := Color.WHITE
 var _show_energy := false
+## The boss being fought, whose bar sits beside yours, Mega Man style.
+var _boss: Node
+var _boss_health := 0
+var _boss_max := 28
+var _boss_colour := Color.WHITE
 
 @onready var _canvas: Control = $Draw
 
@@ -184,17 +189,51 @@ func _refresh_energy() -> void:
 	_canvas.queue_redraw()
 
 
+## A BossArena calls this as the boss drops in. Its bar fills as the boss's
+## does, and stays up until hide_boss().
+func show_boss(boss: Node) -> void:
+	hide_boss()
+	_boss = boss
+	_boss_health = boss.get(&"displayed_health")
+	_boss_max = boss.get(&"max_health")
+	_boss_colour = boss.get(&"bar_color")
+	boss.connect(&"bar_changed", _on_boss_bar)
+	_canvas.queue_redraw()
+
+
+func hide_boss() -> void:
+	if _boss and is_instance_valid(_boss) and _boss.is_connected(&"bar_changed", _on_boss_bar):
+		_boss.disconnect(&"bar_changed", _on_boss_bar)
+	_boss = null
+	_canvas.queue_redraw()
+
+
+func is_showing_boss() -> bool:
+	return _boss != null
+
+
+func _on_boss_bar(current: int, maximum: int) -> void:
+	_boss_health = current
+	_boss_max = maximum
+	_canvas.queue_redraw()
+
+
 func _draw_hud() -> void:
 	_draw_bar(BAR_POS, _health, _max_health, LIGHT, DARK)
 	if _show_energy:
 		_draw_bar(BAR_POS + Vector2(BAR_WIDTH + 3, 0), _energy, _max_energy,
 			_energy_colour.lightened(0.4), _energy_colour)
+	if _boss:
+		_draw_bar(BAR_POS + Vector2((BAR_WIDTH + 3) * 2, 0), _boss_health, _boss_max,
+			_boss_colour.lightened(0.45), _boss_colour)
 	# Lives under the bars, as a small "x3".
 	_canvas.draw_string(ThemeDB.fallback_font, BAR_POS + Vector2(-2, _max_health * UNIT_HEIGHT + 11),
 		"x%d" % _lives, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, LIGHT)
 
 	_draw_rescue()
-	_draw_objectives()
+	# Nobody to save in a boss room, and the panel would hide the boss.
+	if _boss == null:
+		_draw_objectives()
 	_draw_upgrades()
 	_draw_result()
 

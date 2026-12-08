@@ -1,10 +1,35 @@
 # Gameplay Loop
 
-The NES Capcom loop around each stage: lives, drops, weapon energy, energy
-tanks, the pause screen, and enemies that come back. The morality system that
-decides *where you go next* is in [three-paths.md](three-paths.md).
+The NES Capcom loop around each stage: the title screen, lives, drops, weapon
+energy, energy tanks, the pause screen, and enemies that come back. The morality
+system that decides *where you go next* is in [three-paths.md](three-paths.md).
 
-Everything here is covered by `tools/tests/test_loop.gd`.
+Everything here is covered by `tools/tests/test_loop.gd` and `test_shell.gd`.
+The prototype's two stages and its boss fights are in [levels.md](levels.md).
+
+## Title to ending
+
+```
+title -> stage 1 -> outro -> stage 2 -> ending -> ending card -> title
+```
+
+The title screen (`src/ui/title_screen.tscn`) is what the game boots to.
+
+- **CONTINUE**, only when a run is under way: the stage after the last one you
+  finished, from its start, with 3 lives. If you'd finished them all, the ending.
+- **NEW GAME** starts a run at the first stage. It asks twice if that would end a
+  run. Upgrades, letters and tanks belong to the save, so they carry over.
+- **QUIT GAME**
+
+The ending is a cutscene (`src/cutscenes/ending.tscn`) with a hero and a dark
+script. Which one plays is worked out by `GameState.ending_code()`; the rule is in
+[three-paths.md §8](three-paths.md#m4--endings--done). The card after it
+(`src/ui/ending_card.tscn`) shows the route taken, and closes the run. The title
+screen then counts the endings seen.
+
+The title, game over and the ending card share `src/ui/menu_screen.gd`, which
+handles keys, gamepad and mouse. A new menu only fills in `options` and
+`_on_chosen()`.
 
 ## Lives and game over
 
@@ -12,7 +37,7 @@ Everything here is covered by `tools/tests/test_loop.gd`.
 | --- | --- |
 | Stock | `GameState.START_LIVES` (3), capped at `MAX_LIVES` (9). Not saved: a new session or a continue starts back at 3. |
 | Dying | Health to zero, a pit, or spikes. Spends a life; you reappear at the last checkpoint with full health, and **every enemy in the stage resets**. Your special and its ammo stay as they were. |
-| Out of lives | `src/ui/game_over.tscn`. **CONTINUE** replays the stage from its start with 3 lives. **RESTART RUN** calls `GameState.start_new_run()` and goes back to the first stage, without a special. **QUIT GAME** saves and closes. |
+| Out of lives | `src/ui/game_over.tscn`. **CONTINUE** replays the stage from its start with 3 lives. **RESTART RUN** calls `GameState.start_new_run()` and goes back to the first stage, without a special. **TITLE SCREEN** keeps the run, to continue from there. **QUIT GAME** saves and closes. |
 | Kept either way | Upgrades, letters, energy tanks, each stage's best rescue record. |
 
 The Level decides what a death costs (`Level.on_player_died`). A scene without a
@@ -71,8 +96,9 @@ nothing.
 | Ricochet | special | 1 | 28 |
 | Bomb | special | 2 | 14 |
 
-The greybox has a Bomb canister in room B and a Ricochet canister up in the
-gallery, so taking the second means giving up the first. To add a special: make
+In the prototype, the Foundry hides the Bomb behind a cracked wall and the Power
+Plant has the Ricochet near its start, so taking the second means giving up the
+first ([levels.md](levels.md)). The greybox test level has one of each too. To add a special: make
 a weapon `.tres` in `src/weapons/` with an `id` and an `energy_cost`, then place
 a Pickup with `kind` SPECIAL pointing at it. GameState finds it by its `id`.
 
@@ -88,8 +114,9 @@ by the Level. Escape no longer closes the game.
   Picking one equips it and resumes. The equipped one is marked `*`.
 - ENERGY TANK ×n. Using one refills health and leaves the menu open. It's
   refused at full health, so a stray press never wastes one.
-- QUIT GAME. Asks "QUIT? PRESS AGAIN" first; moving the cursor or unpausing
-  calls it off. Saves, then closes.
+- TITLE SCREEN and QUIT GAME. Both ask for a second press first, since the stage
+  in progress starts over when you come back; moving the cursor or unpausing calls
+  it off. QUIT GAME saves, then closes.
 - Lives, and the letters found so far.
 
 ## Hazards

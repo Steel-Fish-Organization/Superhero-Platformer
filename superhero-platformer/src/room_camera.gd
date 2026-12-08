@@ -28,6 +28,19 @@ signal transition_finished(room: Node2D)
 var current: Node2D
 var transitioning := false
 var _tween: Tween
+var _shake := 0.0
+
+
+## Rattles the view: `amount` pixels at first, dying away over a few frames.
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+func _process(delta: float) -> void:
+	if _shake <= 0.0:
+		return
+	_shake = maxf(_shake - 20.0 * delta, 0.0)
+	offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake)).round() if _shake > 0.0 else Vector2.ZERO
 
 
 func _ready() -> void:

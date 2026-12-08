@@ -15,6 +15,9 @@ const SCENE_TEMPLATE := "res://levels/%s.tscn"
 ## A successor left empty ends the run there, which is what the last stage of an
 ## act does until the next act exists.
 @export var stages: Dictionary = {}
+## The cutscene a finished run ends on. It plays its hero or dark script,
+## whichever GameState.ending_code() says this run earned.
+@export_file("*.tscn") var ending := "res://src/cutscenes/ending.tscn"
 
 
 func has_stage(id: StringName) -> bool:

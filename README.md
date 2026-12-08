@@ -1,9 +1,10 @@
 # Superhero-Platformer
 
-A Godot 4.5 prototype for a Mega Man / Mega Man X style action platformer.
-A greybox playground for trying out mechanics — small scripts, one level.
+A Godot 4.5 prototype for a Mega Man / Darkwing Duck style action platformer
+where the people you save, or don't, decide which stage and ending you get.
 
-Open `superhero-platformer/project.godot` and press **F5**.
+Open `superhero-platformer/project.godot` and press **F5** to play from the title
+screen. To play one level on its own, open its scene and press **F6**.
 
 Two control layouts, both live at once:
 
@@ -19,7 +20,7 @@ Two control layouts, both live at once:
 | interact / rescue | **E** | **E** |
 | next weapon | **Q** | **Q** |
 | respawn | **R** | **R** |
-| quit (debug builds) | **Esc** | **Esc** |
+| pause (quit from there) | **Esc** or Enter | **Esc** or Enter |
 
 In a cutscene, jump, fire, interact or **Enter** advances the page.
 
@@ -265,31 +266,31 @@ the count on the right.
 | On a Civilian | |
 | --- | --- |
 | `display_name` | a **named survivor** — the one person in a stage worth remembering. Drawn with a bright collar |
-| `letter` | the stage's letter, handed over when they're rescued. One per stage spells a word |
 | `danger_time` | seconds until they're lost, counting from when they first come **on screen**. 0 = in no immediate danger |
 
 The clock only starts once you can see them, so you're never punished for a room
 you haven't reached. A civilian you don't reach in time is **lost** for that
 attempt — replay the stage to try again.
 
-`RescueTracker` (one per level) counts everyone, collects the letters and writes
-the stage's record to `GameState`.
+`RescueTracker` (one per level) counts everyone and writes the stage's record to
+`GameState`.
 
 ### Upgrades, letters and what carries over
 
-Rescues are what you upgrade with. An **Upgrade** is a `.tres` in
+Upgrades and letters come from hidden **caches** (`src/items/upgrade_cache.tscn`),
+not from the people you rescue. An **Upgrade** is a `.tres` in
 `src/rescue/upgrades/` listing properties to set on the hero — the same
 drag-and-drop idea as the weapons, and nothing in the code knows what any
 particular one does:
 
-| Upgrade | Earned by | Does |
-| --- | --- | --- |
-| **Air Dash** | rescuing Dex, trapped in the slide tunnel | slide button in mid-air: a flat burst forward, once per jump |
-| **Charge Coil** | rescuing Ada, up on the platforms | buster charges 1.6× faster |
-| **Second Wind** | rescuing Juno, the one on a danger clock | one mid-air jump |
-| **Field Medic Training** | getting *everyone* out alive | +4 max health |
-| **Swing Training** | getting *everyone* out alive | launch off hooks and ledges harder |
-| **Guardian Protocol** | collecting every letter | shorter stun, longer i-frames |
+| Upgrade | Does |
+| --- | --- |
+| **Air Dash** | slide button in mid-air: a flat burst forward, once per jump |
+| **Charge Coil** | buster charges 1.6× faster |
+| **Second Wind** | one mid-air jump |
+| **Armor Lining** | +4 max health |
+| **Grapple Gloves** | launch off hooks and ledges harder |
+| **Guardian Protocol** | shorter stun, longer i-frames. Earned by collecting every letter |
 
 An upgrade can set player values (`player_properties`) or grant an **ability**
 (`abilities`) the player checks with `has_ability()`. The three abilities:
@@ -298,12 +299,8 @@ An upgrade can set player values (`player_properties`) or grant an **ability**
   through the air, and you can jump or grab a hook straight out of it.
 - **Second wind** — one extra jump in mid-air, with the same hold-for-height cut
   as the first. Recharges on the ground, on a ladder, and on a hook.
-- **Swing training** — jumping off a hook or ledge launches you 1.6× faster and
+- **Grapple Gloves** — jumping off a hook or ledge launches you 1.6× faster and
   1.2× higher.
-
-Note what this means for the stage: **Juno is the only upgrade you can lose**, since
-she's the one on a timer, and two more wait on getting everyone out alive. Rushing
-the exit costs you three of the six.
 
 The letters spell **GUARDIAN**, one per stage. `GameState` (autoloaded) keeps
 the letters, the upgrades and a per-stage record of who you saved, and writes
@@ -472,6 +469,13 @@ godot --headless --fixed-fps 60 --path . --script tools/tests/test_hanging.gd
 | `test_animation` | which animation plays per state, and that it actually plays |
 | `test_destructible` | one tile per shot, a hole per charged shot, rock that survives |
 | `test_machines` | switches, platforms, doors and the wheel, on both channels |
+| `test_loop` | lives, respawns, specials and ammo, drops, the pause menu, hazards |
+| `test_shell` | the prototype's route, which ending a run earns, CONTINUE, the title screen |
+| `test_foundry` | the first stage played piece by piece: every jump, hook, ledge and wall |
+| `test_power_plant` | the second stage: the platform, the drop shaft, the shutters, the spike hooks |
+| `test_bosses` | both boss fights, from the shutter to the win, and a fight called off by a death |
+| `smoke_prototype` | plays the prototype from title to title, once per ending |
+| `smoke_route` | walks a run through the full game's graph |
 
 Each prints PASS/FAIL per check and a failure count at the end. `--fixed-fps 60`
 matters: it makes one frame exactly one physics tick, so the frame numbers in a
@@ -486,6 +490,8 @@ python tools/gen_greybox.py                              # placeholder art + til
 godot --headless --path . --script tools/gen_level.gd    # rebuilds greybox.tscn
 godot --headless --path . --script tools/gen_stubs.gd    # rebuilds the 7 stub stages
 godot --headless --path . --script tools/gen_workshop.gd # rebuilds the workshop bench
+godot --headless --path . --script tools/gen_foundry.gd     # the prototype's first stage
+godot --headless --path . --script tools/gen_power_plant.gd # the prototype's second stage
 ```
 
 The level generator **overwrites** `levels/greybox.tscn` — handy while the level
@@ -503,17 +509,20 @@ is throwaway, but stop using it once you start editing the scene in the editor.
 whether a stage ends **hero**, **neutral** or **dark**, and that decides which
 stage you play next.
 
-Its first two milestones are built. Reaching the exit at the far end of Room E
+Its first four milestones are built. Reaching the exit at the far end of Room E
 settles the run, and the HUD shows all three outcomes while you play, greying out
 the ones you can no longer reach. Civilians can now be killed by enemy fire as
 well as by their danger clocks — never by you.
 
-That outcome then **takes you somewhere**: the greybox branches to one of three
-stages, those branch again, and all roads meet at the citadel. Those seven
-stages are placeholders — one screen, a name on the wall, two people to save and
-a way out — so the routing is proven before any of them is built for real. The
-graph lives in `src/core/stage_graph.tres`; rearranging the game is editing that
-one file.
+That outcome then **takes you somewhere**. The prototype is two stages:
+**Foundry District**, a short teaching stage, then **Power Plant**, a Mega Man
+style stage with a mid-boss and a boss. How you finish the Foundry changes who's
+in the Power Plant; how you finish the Power Plant picks the hero or the dark
+ending. Both stages and the boss fights are described in `docs/levels.md`. The
+route lives in `src/core/prototype_graph.tres`; rearranging the game is editing
+that one file. The full game's longer route, through the greybox and seven
+placeholder stages, is in `stage_graph.tres`, and `GRAPH_PATH` in
+`game_state.gd` picks which one is played.
 
 A stage also **plays differently depending on how you got there**. Arrive at the
 greybox on a hero run and there's someone extra up in the gallery; arrive on a
@@ -521,14 +530,13 @@ dark one and Juno's clock has already run out, four more enemies are between you
 and the exit, and the alert starts at 1. Press **F6 / F7 / F8** in a debug build
 to replay the current stage as a hero, neutral or dark arrival.
 
-§11 of the doc lists everything still outstanding: endings, content, bosses,
-caches, hazards, menus and the rest.
+`docs/gameplay-loop.md` covers everything around a stage: the title screen, lives,
+drops, specials, the pause menu and hazards. `docs/todo.md` is the list of what's
+left for the prototype, and §11 of `three-paths.md` is the same for the full game.
 
 ## Not built yet
 
-No menus, pause, save system, lives, item drops, or bosses. Killed enemies stay
-dead until you restart the game. Deliberately kept small so mechanics are easy
-to change.
+Save slots, and real versions of the full game's stages beyond the prototype.
 
 An older, much larger version of this project — save system, stage select, nine
 stages, boss framework, resource-driven weapons — is on the

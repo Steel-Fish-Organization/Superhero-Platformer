@@ -31,7 +31,9 @@ var spawns: Array[Spawn] = []
 ## Notes every enemy under `root`. Call before anything has moved.
 func register_all(root: Node) -> void:
 	for enemy in get_tree().get_nodes_in_group(&"enemies"):
-		if enemy is Node2D and root.is_ancestor_of(enemy):
+		# A boss is its arena's business: it resets with the fight, and a
+		# beaten one stays beaten.
+		if enemy is Node2D and root.is_ancestor_of(enemy) and not enemy.is_in_group(&"boss"):
 			register(enemy)
 
 

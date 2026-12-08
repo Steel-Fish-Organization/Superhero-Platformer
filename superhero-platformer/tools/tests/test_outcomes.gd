@@ -19,6 +19,8 @@ func setup() -> void:
 	if state:
 		state.save_path = "user://test_outcomes.json"
 		state.reset(true)
+		# The greybox is on the full game's route, not the prototype's.
+		state.graph = load(state.FULL_GRAPH_PATH)
 	tracker = node("RescueTracker")
 	goal = get_first_node_in_group(&"stage_goal")
 	goal.stage_finished.connect(func(code: String, name_of: String) -> void:
@@ -107,7 +109,7 @@ func step(f: int) -> bool:
 			release(&"move_right")
 			check("leaving with everyone alive is a hero run", finished == ["H", "HERO"], str(finished))
 			check("and that's what gets saved", state.outcome_of(&"greybox") == "H")
-			check("the path history grows", state.path_history == ["N", "H"], str(state.path_history))
+			check("and replaces the neutral finish in this run's path", state.path_history == ["H"], str(state.path_history))
 
 		# ---- dark: let them die ---------------------------------------------
 		100:

@@ -1,11 +1,12 @@
 extends CanvasLayer
 ## Escape / Enter / gamepad Start pauses. Like a Mega Man weapon screen, it's
 ## where you switch between the main gun and the special you're carrying, drink an
-## energy tank, and quit the game. It shows lives, tanks and the letters found.
+## energy tank, and leave for the title screen or quit the game. It shows lives,
+## tanks and the letters found.
 ##
 ## Picking a weapon equips it and resumes. Using a tank refills health and
-## leaves the menu open. QUIT GAME asks twice, so a stray press can't close the
-## game. Pause again to resume without changing anything.
+## leaves the menu open. TITLE SCREEN and QUIT GAME ask twice, since both give up
+## the stage in progress. Pause again to resume without changing anything.
 ##
 ## The Level adds one to every stage. Drawn with draw_* like the HUD, so it all
 ## lands on whole pixels at 432x240.
@@ -24,11 +25,11 @@ const CONFIRM: Array[StringName] = [&"jump", &"fire", &"interact", &"ui_accept"]
 
 var is_open := false
 var cursor := 0
-## One entry per selectable row: {"kind": "weapon", "index": i}, {"kind": "tank"}
-## or {"kind": "quit"}.
+## One entry per selectable row: {"kind": "weapon", "index": i}, {"kind": "tank"},
+## {"kind": "title"} or {"kind": "quit"}.
 var rows: Array[Dictionary] = []
-## QUIT GAME was chosen once; choosing it again quits. Moving the cursor or
-## closing the menu calls it off.
+## TITLE SCREEN or QUIT GAME, whichever the cursor is on, was chosen once;
+## choosing it again leaves. Moving the cursor or closing the menu calls it off.
 var quit_armed := false
 
 @onready var _canvas: Control = $Draw
@@ -121,6 +122,7 @@ func _build_rows() -> void:
 		for i in hero.weapons.size():
 			rows.append({"kind": "weapon", "index": i})
 	rows.append({"kind": "tank"})
+	rows.append({"kind": "title"})
 	rows.append({"kind": "quit"})
 
 
@@ -137,12 +139,27 @@ func choose() -> void:
 			close()
 		"tank":
 			use_tank()
-		"quit":
-			if quit_armed:
-				quit_game()
-			else:
+		"title", "quit":
+			if not quit_armed:
 				quit_armed = true
 				_canvas.queue_redraw()
+			elif row["kind"] == "title":
+				goto_title()
+			else:
+				quit_game()
+
+
+## Back to the title screen. The run is kept: CONTINUE there restarts this stage.
+func goto_title() -> void:
+	var router := get_node_or_null(^"/root/SceneRouter")
+	if router == null:
+		return
+	close()
+	# Nothing should happen to the hero while the screen fades.
+	var hero := _player()
+	if hero:
+		hero.set(&"frozen", true)
+	router.goto_title()
 
 
 ## Saves and closes the game. Separate so tests can stop short of it.
@@ -186,7 +203,9 @@ func _draw_menu() -> void:
 			_canvas.draw_string(font, Vector2(x, y), "SPECIAL", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, DIM)
 			_canvas.draw_string(font, Vector2(x + 96.0, y), "find a canister", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, DIM)
 			y += 15.0
-		if i == cursor and row["kind"] != "quit":
+		if row["kind"] == "title":
+			y += 6.0       # leaving is set apart from the rest
+		if i == cursor:
 			_canvas.draw_string(font, Vector2(x - 10.0, y), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR)
 		match row["kind"]:
 			"weapon":
@@ -196,16 +215,14 @@ func _draw_menu() -> void:
 				var full: bool = hero == null or hero.health >= hero.max_health
 				var colour := TEXT if tanks > 0 and not full else DIM
 				_canvas.draw_string(font, Vector2(x, y), "ENERGY TANK  x%d" % tanks, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, colour)
-			"quit":
-				y += 6.0       # set apart from the rest
-				if i == cursor:
-					_canvas.draw_string(font, Vector2(x - 10.0, y), ">", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR)
-				if quit_armed:
-					_canvas.draw_string(font, Vector2(x, y), "QUIT? PRESS AGAIN", HORIZONTAL_ALIGNMENT_LEFT, -1, 8,
-						Color(1.0, 0.45, 0.4))
+			"title", "quit":
+				var quits: bool = row["kind"] == "quit"
+				if quit_armed and i == cursor:
+					_canvas.draw_string(font, Vector2(x, y), "QUIT? PRESS AGAIN" if quits else "LEAVE STAGE? PRESS AGAIN",
+						HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.45, 0.4))
 				else:
-					_canvas.draw_string(font, Vector2(x, y), "QUIT GAME", HORIZONTAL_ALIGNMENT_LEFT, -1, 8,
-						CURSOR if i == cursor else TEXT)
+					_canvas.draw_string(font, Vector2(x, y), "QUIT GAME" if quits else "TITLE SCREEN",
+						HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR if i == cursor else TEXT)
 		y += 15.0
 
 	# What you're carrying.
