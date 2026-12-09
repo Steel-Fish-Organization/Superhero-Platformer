@@ -41,10 +41,14 @@ func step(f: int) -> bool:
 			var graph: StageGraph = state.graph
 			check("the game boots to the title screen",
 				ProjectSettings.get_setting("application/run/main_scene") == "res://src/ui/title_screen.tscn")
-			check("the prototype is two stages", graph.all_ids().size() == 2, str(graph.all_ids()))
+			check("the prototype is five stages", graph.all_ids().size() == 5, str(graph.all_ids()))
 			check("the foundry first", graph.first_stage == &"foundry")
-			check("then the power plant, whichever way the foundry went",
-				["H", "N", "D"].all(func(code: String) -> bool: return graph.next_stage(&"foundry", code) == &"power_plant"))
+			check("which branches three ways", graph.next_stage(&"foundry", "H") == &"rooftops"
+				and graph.next_stage(&"foundry", "N") == &"transit"
+				and graph.next_stage(&"foundry", "D") == &"undercity")
+			check("and every branch leads to the power plant",
+				[&"rooftops", &"transit", &"undercity"].all(func(id: StringName) -> bool:
+					return ["H", "N", "D"].all(func(code: String) -> bool: return graph.next_stage(id, code) == &"power_plant")))
 			check("and the run ends after it, however it goes",
 				[&"power_plant"].all(func(id: StringName) -> bool:
 					return ["H", "N", "D"].all(func(code: String) -> bool: return graph.next_stage(id, code) == &"")))
@@ -61,6 +65,11 @@ func step(f: int) -> bool:
 			for run in want:
 				var got := ending_after(Array(run.split("")))
 				check("%s then %s ends %s" % [run[0], run[1], want[run]], got == want[run], got)
+			# A whole demo run is three stages: the last one that wasn't neutral decides.
+			var three := {"HHH": "H", "HHN": "H", "HNN": "H", "DHN": "H", "HDN": "D", "NNN": "D", "HHD": "D"}
+			for run in three:
+				var got := ending_after(Array(run.split("")))
+				check("a %s run ends %s" % [run, three[run]], got == three[run], got)
 
 		# ---- where a run stands ----------------------------------------------
 		6:
@@ -69,17 +78,19 @@ func step(f: int) -> bool:
 			play([])
 			check("a new run starts at the first stage", state.run_active and state.resume_stage() == &"foundry")
 			play(["D"])
-			check("continue goes on to the next stage", state.resume_stage() == &"power_plant")
-			check("and arrives on the path you earned", state.resume_run() == &"power_plant" and state.arrived_as == "D")
+			check("continue goes on to the next stage", state.resume_stage() == &"undercity")
+			check("and arrives on the path you earned", state.resume_run() == &"undercity" and state.arrived_as == "D")
 			state.record_outcome(&"foundry", "H")
 			check("replaying a stage rewinds the run to it", state.path_stages == [&"foundry"]
-				and state.path_history == ["H"] and state.resume_stage() == &"power_plant", str(state.path_history))
+				and state.path_history == ["H"] and state.resume_stage() == &"rooftops", str(state.path_history))
 			state.record_outcome(&"workshop", "D")
 			check("a test room is no part of the run", state.path_stages == [&"foundry"])
 			state.lives = 0
 			state.resume_run()
 			check("continuing refills your lives", state.lives == state.START_LIVES)
 			play(["H", "N"])
+			check("two stages in, the power plant is next", state.resume_stage() == &"power_plant")
+			play(["H", "N", "H"])
 			check("after the last stage only the ending is left", state.run_is_over() and state.resume_stage() == &"")
 
 		# ---- it survives quitting ---------------------------------------------
@@ -89,7 +100,7 @@ func step(f: int) -> bool:
 			state.save_game()
 			state.reset()
 			check("a run saves and loads", state.load_game() and state.run_active
-				and state.resume_stage() == &"power_plant" and state.endings_seen == ["H"])
+				and state.resume_stage() == &"transit" and state.endings_seen == ["H"])
 			# a save from before stages were noted beside outcomes
 			var old := FileAccess.open(state.save_path, FileAccess.WRITE)
 			old.store_string('{"version": 1, "path_history": ["D", "D"], "arrived_as": "D", "current_stage": "greybox", "unlocked": ["air_dash"], "letters": ["G"]}')
@@ -107,7 +118,7 @@ func step(f: int) -> bool:
 			screen = title()
 			check("a run under way adds continue, on top", screen.options == ["CONTINUE", "NEW GAME", "OPTIONS", "QUIT GAME"]
 				and screen.cursor == 0)
-			check("and says where it picks up", screen.hint() == "power plant", screen.hint())
+			check("and says where it picks up", screen.hint() == "rooftops", screen.hint())
 			screen.move_cursor(1)
 			screen.choose(1)
 			check("new game asks before dropping a run", screen.new_game_armed and not screen.leaving
@@ -122,11 +133,11 @@ func step(f: int) -> bool:
 
 		# ---- the ending card ----------------------------------------------------
 		12:
-			play(["D", "H"])
+			play(["D", "N", "H"])
 			var card: Control = load("res://src/ui/ending_card.tscn").instantiate()
 			root.add_child(card)
 			check("the card names the ending", card.code == "H")
-			check("and the route there", card.route == [["FOUNDRY DISTRICT", "D"], ["POWER PLANT", "H"]], str(card.route))
+			check("and the route there", card.route == [["FOUNDRY DISTRICT", "D"], ["UNDERCITY", "N"], ["POWER PLANT", "H"]], str(card.route))
 			check("the ending is remembered", state.endings_seen == ["H"])
 			check("with one still to find", card.other_left)
 			check("and the run is closed", not state.run_active and state.path_history.is_empty())
@@ -147,7 +158,8 @@ func step(f: int) -> bool:
 			state.start_new_run()
 			node("RescueTracker").stage_id = &"foundry"
 			goal._finish(player)
-			check("the first stage's exit leads on", goal.next_stage_id == &"power_plant" and not goal.ends_run)
+			check("the first stage's exit leads on",
+				goal.next_stage_id in [&"rooftops", &"transit", &"undercity"] and not goal.ends_run, str(goal.next_stage_id))
 			goal.finished = false
 			node("RescueTracker").stage_id = &"power_plant"
 			goal._finish(player)

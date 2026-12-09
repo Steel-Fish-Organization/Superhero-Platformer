@@ -1,0 +1,25 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/bosses/broodmother_larva.gd" id="1_larva"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemy_hopper.png" id="2_tex"]
+
+[sub_resource type="RectangleShape2D" id="Rect_larva"]
+size = Vector2(10, 8)
+
+[node name="BroodmotherLarva" type="CharacterBody2D"]
+collision_layer = 4
+script = ExtResource("1_larva")
+max_health = 1
+contact_damage = 2
+drop_chance = 0.0
+only_active_on_screen = false
+
+[node name="Sprite" type="Sprite2D" parent="."]
+self_modulate = Color(1, 1, 0.55, 1)
+position = Vector2(0, -8)
+texture = ExtResource("2_tex")
+hframes = 4
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, -4)
+shape = SubResource("Rect_larva")

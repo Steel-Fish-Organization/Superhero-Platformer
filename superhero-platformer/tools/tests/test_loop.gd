@@ -112,16 +112,33 @@ func step(f: int) -> bool:
 		52:
 			check("each bomb costs its energy", player.energy_of(1) == 26, "energy=%d" % player.energy_of(1))
 			check("the HUD shows the bar", get_first_node_in_group(&"hud")._show_energy)
-			player.energy[1] = 1
+			player.energy[1] = 2                    # one bomb left
 			for s in live_shots():
 				s.queue_free()
 		54:
 			shots_before = live_shots().size()
 			shoot_now()
 		56:
-			check("without enough energy nothing comes out",
-				live_shots().size() == shots_before and player.energy_of(1) == 1,
-				"shots %d -> %d" % [shots_before, live_shots().size()])
+			check("the last bomb still goes off",
+				live_shots().size() == shots_before + 1 and player.energy_of(1) == 0,
+				"shots %d -> %d, energy=%d" % [shots_before, live_shots().size(), player.energy_of(1)])
+			check("then the main gun comes back out by itself", player.weapon_index == 0,
+				"slot=%d" % player.weapon_index)
+			player.next_weapon()
+			check("Q skips a special with no ammo", player.weapon_index == 0)
+			player.select_weapon(1)                 # as the pause menu can
+			player.energy[1] = 1                    # less than a bomb costs
+			for s in live_shots():
+				s.queue_free()
+		57:
+			shots_before = live_shots().size()
+			shoot_now()
+			var shot := newest_shot()
+			check("firing an empty special fires the main gun instead",
+				live_shots().size() == shots_before + 1 and shot != null
+				and shot.get_meta(&"weapon") == player.weapons[0] and player.weapon_index == 0,
+				"shots %d -> %d, slot=%d" % [shots_before, live_shots().size(), player.weapon_index])
+			check("and spends no special ammo", player.energy_of(1) == 1)
 			player.restore_energy(10)
 			check("energy capsules refill the special", player.energy_of(1) == 11, "energy=%d" % player.energy_of(1))
 			player.select_weapon(0)

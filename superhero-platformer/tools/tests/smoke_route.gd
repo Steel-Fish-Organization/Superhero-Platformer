@@ -57,12 +57,8 @@ func _physics_process(_delta: float) -> bool:
 	if acted_in != stage:
 		acted_in = stage
 		var tracker := level.get_node_or_null(^"RescueTracker")
-		var goal := level.get_node_or_null(^"StageGoal") as Node2D
-		if goal == null:
-			for child in level.get_children():
-				if child.is_in_group(&"stage_goal"):
-					goal = child
-					break
+		# Any exit will do: a plain StageGoal, or one inside a boss arena.
+		var goal := get_first_node_in_group(&"stage_goal") as Node2D
 		if tracker == null or goal == null:
 			print("  FAIL  %s is missing a tracker or a goal" % stage)
 			failures += 1

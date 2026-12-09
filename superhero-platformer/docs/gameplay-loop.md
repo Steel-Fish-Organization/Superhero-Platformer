@@ -5,7 +5,7 @@ energy, energy tanks, the pause screen, and enemies that come back. The morality
 system that decides *where you go next* is in [three-paths.md](three-paths.md).
 
 Everything here is covered by `tools/tests/test_loop.gd` and `test_shell.gd`.
-The prototype's two stages and its boss fights are in [levels.md](levels.md).
+The prototype's stages and their boss fights are in [levels.md](levels.md).
 
 ## Title to ending
 
@@ -97,8 +97,14 @@ stage to stage (`GameState.special_weapon` / `special_energy`). They last for th
 session, like lives — they aren't saved, and RESTART RUN starts you without one.
 
 `Weapon.energy_cost` is ammo per shot out of 28 (`Player.max_energy`). A charge
-chain shares one bar, but each tier sets its own cost. An empty bar fires
-nothing.
+chain shares one bar, but each tier sets its own cost.
+
+**Running out never leaves you unarmed.** The special's last shot puts the main
+gun back in your hands, and Q skips a special that can't afford a shot (the bomb
+costs 2, so one unit left counts as empty). If you do fire an empty special (the
+pause menu still lets you pick it), the main gun fires instead. An energy capsule
+picked up with the main gun out refills the special, but you switch back to it
+yourself.
 
 | Weapon | Kind | Cost | Shots from full |
 | --- | --- | --- | --- |

@@ -8,6 +8,24 @@ first_stage = &"foundry"
 stages = {
 &"foundry": {
 "name": "FOUNDRY DISTRICT",
+"H": &"rooftops",
+"N": &"transit",
+"D": &"undercity"
+},
+&"rooftops": {
+"name": "ROOFTOPS",
+"H": &"power_plant",
+"N": &"power_plant",
+"D": &"power_plant"
+},
+&"transit": {
+"name": "MIDNIGHT TRANSIT",
+"H": &"power_plant",
+"N": &"power_plant",
+"D": &"power_plant"
+},
+&"undercity": {
+"name": "UNDERCITY",
 "H": &"power_plant",
 "N": &"power_plant",
 "D": &"power_plant"

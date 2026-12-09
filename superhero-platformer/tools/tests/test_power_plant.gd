@@ -1,7 +1,7 @@
 extends RouteTest
-## POWER PLANT, the second stage, played through piece by piece with real
-## input: the moving platform, the drop shaft and its two ledges, the hooks
-## over the spikes and the shutters. The boss fights are test_bosses' business.
+## POWER PLANT, the last stage, played through piece by piece with real input:
+## the moving platform, the drop shaft and its two ledges, the breaker, the hooks
+## over the spikes and the corridor shutter. Bulwark is test_bosses' business.
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_power_plant.gd
 
@@ -23,8 +23,8 @@ func build_segments() -> void:
 	segments.append(["steering left down the shaft lands you by Nell", _nell])
 	segments.append(["a running jump down the shaft reaches the cache ledge", _cache_ledge])
 	segments.append(["dropping straight down lands at the bottom of the shaft", _drop])
-	segments.append(["the shutter lets you into the mid-boss room", _shutter_in])
-	segments.append(["and won't let you back out", _shutter_back])
+	segments.append(["the breaker room's gate is shut", _gate_shut])
+	segments.append(["jumping into the breaker opens it, and you walk on", _breaker])
 	segments.append(["the hooks carry you over the spikes", _spikes])
 	segments.append(["the corridor shutter opens, and shuts behind you", _corridor])
 
@@ -39,7 +39,7 @@ func _layout(_t: int) -> String:
 	names.sort()
 	if names != ["Gus", "Kit", "Nell"]:
 		problems.append("civilians %s" % str(names))
-	if get_nodes_in_group(&"boss").size() != 2:
+	if get_nodes_in_group(&"boss").size() != 1:
 		problems.append("%d bosses" % get_nodes_in_group(&"boss").size())
 	return "PASS" if problems.is_empty() else "FAIL: " + ", ".join(problems)
 
@@ -130,28 +130,34 @@ func _drop(t: int) -> String:
 	return "FAIL: " + where() if t > 300 else ""
 
 
-func _shutter_in(t: int) -> String:
+func _gate_shut(t: int) -> String:
 	match t:
-		0: place(px(156, F))
+		0: place(px(200, F))
 		2: press(&"move_right")
-	if camera.current.name == "RoomC" and not camera.transitioning:
-		var door: ShutterDoor = node("MidBossArena/EntryDoor")
-		if t > 400:
-			return "FAIL: door never shut"
-		return "PASS" if door.is_shut() and player.global_position.x > 164 * 8 else ""
-	return "FAIL: " + where() if t > 400 else ""
+	if t == 120:
+		return "PASS" if player.global_position.x < 214 * 8 and camera.current.name == "RoomC" else "FAIL: " + where()
+	return ""
 
 
-func _shutter_back(t: int) -> String:
-	# The arena has started the fight; let the hero go and try the door.
-	if t == 0:
-		var arena: BossArena = node("MidBossArena")
-		arena.set_physics_process(false)
-		player.frozen = false
-		place(px(166, F))
-		press(&"move_left")
-	if t == 90:
-		return "PASS" if player.global_position.x > 164 * 8 and camera.current.name == "RoomC" else "FAIL: " + where()
+## A real jump into the breaker, from the floor under it.
+func _breaker(t: int) -> String:
+	var breaker: Node2D = node("Breaker1")
+	match t:
+		0: place(px(180, F))
+		4: press(&"jump")
+	# Thrown: drop off it, and walk through the gate.
+	if breaker.on and player.hanging and not s.has("thrown"):
+		s["thrown"] = t
+		release(&"jump")
+		press(&"move_down")
+	if s.has("thrown") and not player.hanging and player.is_on_floor() and not s.has("walking"):
+		s["walking"] = true
+		release(&"move_down")
+		press(&"move_right")
+	if s.has("walking") and camera.current.name == "RoomD" and not camera.transitioning:
+		return "PASS" if breaker.on else "FAIL: the breaker sprang back"
+	if t > 600:
+		return "FAIL: breaker on %s, %s" % [breaker.on, where()]
 	return ""
 
 

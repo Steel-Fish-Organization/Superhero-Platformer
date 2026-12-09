@@ -1,26 +1,41 @@
 # The prototype's stages and bosses
 
-The prototype is two stages long: **Foundry District**, then **Power Plant**,
-which ends in the boss fight. Whichever way the Foundry goes (hero, neutral or
-dark), the run goes on to the Power Plant, and the Power Plant decides the
-ending. How you arrive changes who's there, not which stage it is (see
-[Who's there depends on how you arrived](#whos-there-depends-on-how-you-arrived)).
+A run through the prototype is three stages, and every stage ends in a boss
+fight:
 
-Both stages are short and simple on purpose: each one exists to show the
-mechanics off, not to be a finished level. They're built by scripts, since
-tile data can't be hand-written in a scene:
+```
+                      hero      [ ROOFTOPS ]  WEATHERVANE
+                               /             \
+  [ FOUNDRY ]  HIVE GUARD  --- neutral [ MIDNIGHT TRANSIT ]  RAILRUNNER --- [ POWER PLANT ]  BULWARK
+                               \             /                                 decides the ending
+                      dark      [ UNDERCITY ]  BROODMOTHER
+```
+
+How the Foundry went (hero, neutral or dark) picks the second stage. All three
+lead to the Power Plant, and how you finish the Power Plant picks the ending. How
+you arrive at the Power Plant also changes who's there (see
+[Who's there depends on how you arrived](#whos-there-depends-on-how-you-arrived)).
+The route is `src/core/prototype_graph.tres`.
+
+Every stage is short and simple on purpose: each one exists to show the
+mechanics off, not to be a finished level. They're built by scripts, since tile
+data can't be hand-written in a scene:
 
 ```bash
 godot --headless --path . --script tools/gen_foundry.gd       # levels/foundry.tscn
+godot --headless --path . --script tools/gen_rooftops.gd      # levels/rooftops.tscn
+godot --headless --path . --script tools/gen_transit.gd       # levels/transit.tscn
+godot --headless --path . --script tools/gen_undercity.gd     # levels/undercity.tscn
 godot --headless --path . --script tools/gen_power_plant.gd   # levels/power_plant.tscn
 ```
 
-Both overwrite their scene. Once someone edits a stage in the Godot editor,
-stop running its generator, or those edits are lost. Shared helpers are in
+Each overwrites its scene. Once someone edits a stage in the Godot editor, stop
+running its generator, or those edits are lost. Shared helpers are in
 `tools/level_builder.gd`.
 
-`levels/greybox.tscn` is still the test level most suites run on. It's on the
-full game's route (`stage_graph.tres`), but no longer on the prototype's.
+Rooftops, Midnight Transit and Undercity are also the first branch of the full
+game's route (`stage_graph.tres`). `levels/greybox.tscn` is still the test level
+most suites run on; it's on the full game's route, but not on the prototype's.
 
 ## Numbers the levels are built around
 
@@ -32,21 +47,23 @@ full game's route (`stage_graph.tres`), but no longer on the prototype's.
 | Running jump (Shift) | about 19 tiles across |
 | Slide | gets through a 2-tile-high gap |
 | Hook to hook | **10 tiles apart** with jump held; 5–8 with a quick tap |
+| Doorway | 4 tiles high at least: the hero is exactly 3 tall and won't fit a 3-tile gap |
 
 The hook spacing was measured, not guessed. A held jump from one hook catches
 the next one at 10–11 tiles. A tapped jump catches one at 5–8. Holding is what
-players do by default, so both stages space hooks 10 apart.
+players do by default, so the stages space hooks 10 apart.
 
 ## Stage 1: Foundry District
 
-`levels/foundry.tscn`, five screens. A teaching stage in the mould of Mega Man
+`levels/foundry.tscn`, six screens. A teaching stage in the mould of Mega Man
 X's intro stage and Super Mario Bros. 1-1: each new thing appears first where it
 can't hurt you, then once more with a threat. A faint sign on the wall names each
-one the first time.
+one the first time. Then the boss, Hive Guard: Mega Man X's intro stage ends on a
+giant wasp-like machine too.
 
 ```
-            col 2                    col 3
-  row 0     [ C  top of the ladder  ..  spikes, exit ]
+            col 2                    col 3         col 4
+  row 0     [ C  top of the ladder  ..  spikes ][ D boss ]
   row 1     [ A  start  ..  2 screens ][ B ladder ]
 ```
 
@@ -56,44 +73,118 @@ one the first time.
 | A, screen 2 | The **slide** tunnel (two tiles high). A pit with two **hooks** over it. The letter G sits above the second hook: hang from it, then jump straight up. Then a checkpoint and a drone. |
 | B | **Hang from ledges.** Pia is on a ledge too high to jump onto, so you jump into its underside, hang, and climb up (or step up from the lower ledge). A turret guards the **ladder**. |
 | C, left | Off the ladder, look back: a **cracked wall** with the Bomb canister and the Armor Lining upgrade behind it. A charged shot opens it. |
-| C, right | **Spikes** in a sunken pit, with one hook over it and the Charge Coil above that. Then a checkpoint, a walker and a flyer. Tess is on a 12-second clock. Then the exit. |
+| C, right | **Spikes** in a sunken pit, with one hook over it and the Charge Coil above that. Then a checkpoint, a walker and a flyer. Tess is on a 12-second clock. A checkpoint and a large health capsule at the boss door. |
+| D | **HIVE GUARD.** The shutter drops behind you. Beat it and the exit appears. |
 
 Three people to save: Milo, Pia and Tess. The Foundry's outro is the existing
-comic page, `greybox_outro.tscn`.
+comic page, `greybox_outro.tscn`, played when you take the exit.
 
-## Stage 2: Power Plant
+## Stage 2, hero path: Rooftops
+
+`levels/rooftops.tscn`, six screens. A night skyline: across the roofs, up the
+outside of a tower, along a corridor to the boss.
+
+```
+  cols   0 .. 1             2          3           4
+  row 0                   [ B top    ][ C        ][ D boss ]
+                          [  lift    ][ corridor ]
+  row 1  [ A  the roofs  ][ B climb  ]
+```
+
+| Where | What happens |
+| --- | --- |
+| A, screen 1 | Rosa, in no danger. A walker. A 5-tile gap for a walking jump, then a hopper. A sign: **SHIFT + JUMP**. Every gap goes to the bottom, so a fall is fatal. |
+| A, screen 2 | A 15-tile gap only a **running jump** clears, then a checkpoint and a drone. A 22-tile gap crossed on two **hooks** under a billboard. Ivy is on the far roof, on a 14 s clock. Walk back off that roof's edge onto a balcony for the **Air Dash** cache, then jump back up. |
+| B, lower | A checkpoint and a walker. A **ladder** 10 tiles up to a landing. Theo is on a **fire-escape** grating above it, on a 16 s clock: jump into its underside, hang, climb on. |
+| B, upper | A **window-washer lift**, a vertical moving platform 18 tiles up the tower face. A turret and a flyer cover the ride. Jump left off the lift near the top for the letter **U** on the water tower's catwalk. |
+| C | The **boss corridor**: a shutter in, a checkpoint, a large health capsule and a large weapon energy capsule. |
+| D | **WEATHERVANE.** Three high perches for it, two one-way ledges for you. Beat it and the exit appears. |
+
+Three people to save: Rosa, Ivy and Theo.
+
+## Stage 2, neutral path: Midnight Transit
+
+`levels/transit.tscn`, six screens. A subway at night: down from the ticket hall
+to the platform, a gate opened with a switch, a ride on a work cart over the live
+rail, then the Mega Man boss run. The model is Charge Man's stage in Mega Man 5,
+cut down to a single ride.
+
+```
+  cols   0          1           2            3           4
+  row 0  [ A ticket hall ]
+  row 1  [ B platform  ..  2 screens ][ C tunnel ][ D       ][ E engine ]
+                                                   corridor    shed
+```
+
+| Where | What happens |
+| --- | --- |
+| A | Otis stands in the open. A walker. **Slide** under the fare gates, which hang to two tiles off the floor. A hopper. Then **climb down** the ladder. |
+| B, screen 1 | Partway down the ladder, a catwalk to the left is too high to reach from the floor. **Jump off the ladder** to reach it: the letter **A** and the Ricochet canister are up there. |
+| B, screen 2 | A hopper, then a **hook switch**: hang on it and the **maintenance gate** lifts. Marta is behind the gate. A walker, then a checkpoint at the platform's end. |
+| C | 38 tiles of **third rail** sunk in the track bed, which kills on touch. A running jump only covers 19, so ride the **work cart** over it. A drone shoots at you on the way. Lou is on the far side on an 18 s clock, which starts as you enter the tunnel. |
+| D | The **boss corridor**: a shutter in, a checkpoint, and large health and weapon energy capsules. |
+| E | **RAILRUNNER.** Two hooks hang 9 tiles up. Beat it and the exit appears. |
+
+Three people to save: Otis, Marta and Lou.
+
+## Stage 2, dark path: Undercity
+
+`levels/undercity.tscn`, six screens. Down through the sewers. It has more
+enemies than any other stage (13, against the Power Plant's 11 at most), and the
+people left are in worse spots.
+
+```
+  cols   0              1              2              3
+  row 0  [ A drain mouth ]
+  row 1  [ B  landing  ..  crawlway, sludge pool ][ C sump    ]
+  row 2                                 [ D corridor ][ E boss ]
+```
+
+| Where | What happens |
+| --- | --- |
+| A | Three **sludge pits** (sludge kills like spikes). Bram and the Bomb canister are on an island between two of them; a full walking jump overshoots it, so you let go partway. Then a hole in the floor: **drop down**. |
+| B, landing | A checkpoint where you land. Behind you is a **cracked wall**: a charged shot or a bomb opens it, and the letter **R** and a large health capsule are inside. |
+| B, on | A 10-tile **crawlway** you slide through. Then a sludge pool with an island in the middle, crossed on two **moving platforms**. Sola is on the island with an 18 s clock. |
+| C | The **ladder down** is the first thing you reach. Ivo is on a gantry over a sludge vat with a 14 s clock: up a second ladder, along the gantry and back. That's the detour. |
+| D | The ladder lands you among three enemies. Then the boss corridor: a shutter, a checkpoint, and large health and weapon energy capsules. |
+| E | **BROODMOTHER.** Beat it and the exit appears. |
+
+Three people to save: Bram, Sola and Ivo.
+
+## Stage 3: Power Plant
 
 `levels/power_plant.tscn`, eight screens. The Mega Man stage formula: an
-entrance, a drop, a mid-boss in a room of its own, one more trick, a checkpoint
-in the boss corridor, then two shutters and the boss. The model is Wood Man's
-stage in Mega Man 2, which puts its guard dog in a room halfway through.
+entrance, a drop, a room with a trick to it, one more trick, a checkpoint in the
+boss corridor, then two shutters and the boss. Every path ends here.
 
 ```
   cols   0 .. 1        2         3          4          5         6
   row 0  [ A entrance ][ B drop ]
-  row 1                [ shaft  ][ C mid-  ][ D hooks ][ E      ][ F boss ]
-                                   boss       spikes    corridor
+  row 1                [ shaft  ][ C break-][ D hooks ][ E      ][ F boss ]
+                                   er         spikes    corridor
 ```
 
 | Where | What happens |
 | --- | --- |
 | A | Walk in. A **moving platform** carries you over a pit: its ends tuck over the ground, so there's never a gap to step into. The Second Wind cache is a jump up from its far end. Gus and the **Ricochet** canister are on a raised ledge. |
 | B | A **drop shaft**, two screens tall. Nell is in a nook under the ledge you walked out on. Fall straight down and you miss her; steer left as you drop and you land beside her. A running jump off the top reaches a far ledge with the Grapple Gloves. A checkpoint waits at the bottom. |
-| C | **HIVE GUARD**, the mid-boss. The shutter drops behind you, and the far one opens once it's beaten. |
+| C | **The breaker room.** The way on is a powered gate. Jump into the **breaker** (a hook switch) and your weight throws it: the gate slides up and stays up. A hopper and a drone are in the way. |
 | D | A checkpoint, then two hooks over 20 tiles of spikes, too far for any jump. Kit is at the far end, on a clock. |
 | E | The **boss corridor**: a shutter in, a checkpoint, and a large health and weapon energy capsule. |
 | F | **BULWARK.** Beat it and the exit appears. |
 
 ### Who's there depends on how you arrived
 
-| Arriving from the Foundry as | Civilians | Also |
+"Arrived" is how you finished the second stage.
+
+| Arriving as | Civilians | Also |
 | --- | --- | --- |
 | Hero | Gus, Nell, Kit, and **Wren** on a ledge past the spikes | |
 | Neutral | Gus, Nell, Kit | |
 | Dark | Gus, Nell (Kit's already gone) | 2 more walkers, a turret in D, alert starts at 1 |
 
-The alert level also speeds up both bosses (below), so a hero who spent their
-time saving people meets them at their quickest.
+The alert level also speeds up Bulwark (below), so a hero who spent their time
+saving people meets it at its quickest.
 
 ## Boss fights
 
@@ -103,29 +194,40 @@ A fight runs the way Mega Man's do:
 2. The music cuts, and the boss falls in while its health bar fills a unit at a
    time. You're held still for this.
 3. You fight. Die partway through and the fight is called off: the boss goes
-   back to waiting, and walking back in starts it over from the top.
-4. Beat it and it explodes, then bursts into rings of orbs. A mid-boss unlocks
-   the room's far door; the stage boss reveals the exit to the stage.
+   back to waiting, its shots and minions are cleared, and walking back in starts
+   it over from the top.
+4. Beat it and it explodes, then bursts into rings of orbs, and the stage's exit
+   appears.
 
-Each boss flashes for 0.4 s after a hit and ignores further hits while flashing,
-as Mega Man bosses do. Holding fire doesn't work, and a charged shot is worth the
-wait. A slide does at most 2 damage to a boss. The boss's bar sits beside yours
-on the HUD, and the hero/neutral/dark panel hides during the fight: there's
-nobody to save in a boss room, and the panel would cover the boss.
+Each boss flashes for a moment after a hit and ignores further hits while
+flashing, as Mega Man bosses do. Holding fire doesn't work, and a charged shot is
+worth the wait. A slide does at most 2 damage to a boss. The boss's bar sits
+beside yours on the HUD, and the hero/neutral/dark debug panel hides during the
+fight.
 
-| | HIVE GUARD (mid-boss) | BULWARK (boss) |
+| Boss | Stage | Health | Look | Attacks | Enraged (below 40%) |
+| --- | --- | --- | --- | --- | --- |
+| **HIVE GUARD** `hive_guard.tscn` | Foundry | 20 | an outsized wasp bot, from the flyer's sprite sheet | **Sting**: stops, flares, fires a fan of 3 stingers. **Dive**: rears back, dives at where you stood, climbs back. Every third attack is a dive. | 5 stingers, faster dives, shorter patrols |
+| **WEATHERVANE** `weathervane.tscn` | Rooftops | 24 | the drone's bee bot at 2×, pale blue, with a spinning weathervane on its head | Never touches the floor; perches on three high ledges. **Bolts**: crackles, then fires 3 bolts one at a time, each aimed where you are. **Strike**: lights its rod; a marker flashes under you for 0.8 s, then lightning fills that column. **Hop**: crouches, arcs to another perch, and its body hurts. | faster hops, shorter perches, and a double strike: the second lands where you stepped to |
+| **RAILRUNNER** `railrunner.tscn` | Midnight Transit | 22 | a runaway maintenance engine: the walker box bot at 3×, with a headlamp, exhaust and wheel sparks | **Charge**: the headlamp flashes and it revs for 0.8 s, then runs wall to wall. Jump it or hang from a hook. It hits the wall and is stunned for 1.3 s: that's the window. Its plough deflects shots from the front while it revs and runs. **Sparks**: grinds its wheels, then throws 2 sparks along the floor and 1 lobbed at you, so the hooks aren't safe all fight. | shorter tells, a third spark, and a double charge: it rocks back off the wall and runs straight back |
+| **BROODMOTHER** `broodmother.tscn` | Undercity | 22 | a larva-machine queen, the larva sheet at 3×, sludge green | **Crawl** at you; it turns when you jump over it. **Lay**: shudders, drops a larva that crawls at you (one hit kills it, at most 3 alive, drops nothing). **Spit**: rears up, lobs 2 sludge globs, one where you stand and one just past you. | crawls faster, spits 3 globs, lays 2 at a time, up to 4 alive |
+| **BULWARK** `bulwark.tscn` | Power Plant | 28 | the purple robot from the reference branch | **Leap** at you. **Spread**: a fan of 3 shots. **Slam**: rises, drops on you, sends a shockwave along the floor both ways. Each has a tell. | 5-shot spread, shorter waits |
+
+**How hard they are.** Each suite has a test bot that aims perfectly but only
+dodges by keeping its distance and hopping. The numbers, out of 28 health:
+
+| Boss | Time to beat | Health lost |
 | --- | --- | --- |
-| Scene | `src/bosses/hive_guard.tscn` | `src/bosses/bulwark.tscn` |
-| Health | 20 | 28 |
-| Look | an outsized wasp bot, from the flyer's sprite sheet | the purple robot from the reference branch |
-| Attacks | **Sting**: stops, flares, fires a fan of 3 stingers. **Dive**: rears back, dives at where you stood, climbs back. Every third attack is a dive. | **Leap** at you. **Spread**: a fan of 3 shots. **Slam**: rises, drops on you, sends a shockwave along the floor both ways. Each has a tell. |
-| Enraged (below 40%) | 5 stingers, faster dives, shorter patrols | 5-shot spread, shorter waits |
+| Hive Guard | 25–30 s | 12 |
+| Weathervane | 16–18 s | 10–14 |
+| Railrunner | 23 s | 22 |
+| Broodmother | 14–16 s | 9–17 |
+| Bulwark | 25–30 s | 22 |
 
-**How hard they are.** A test bot that aims perfectly but only dodges by keeping
-its distance and hopping beat each boss in 25–30 seconds. It lost 12 of 28 health
-to Hive Guard and 22 of 28 to Bulwark. That's a starting point for playtesting,
-not a final balance. The knobs are on each boss scene: `max_health`, `hit_guard`,
-and the wait and tell times.
+That's a starting point for playtesting, not a final balance. The knobs are on
+each boss scene: `max_health`, `hit_guard`, and the wait and tell times.
+Weathervane and Broodmother are the quickest kills; `max_health` 26–28 would
+bring them closer to the others.
 
 ### The parts
 
@@ -135,26 +237,44 @@ and the wait and tell times.
 | `src/bosses/boss_arena.gd` | `BossArena`: runs one fight. Starts it when the hero is inside, holds them during the intro, swaps the music, opens the way on, and calls the fight off on a death. |
 | `src/level/shutter_door.gd` | `ShutterDoor`: a one-way boss shutter. `locked` keeps it shut from both sides. |
 | `src/fx/death_burst.gd` | The rings of orbs. |
+| `src/bosses/weathervane*`, `railrunner*`, `broodmother*` | the three path bosses and their shots, strikes, sparks, larvae and globs |
 
 To add a boss fight to a stage: put a `BossArena` at the top-left of a
 one-screen room, with the boss as a child. Optional children: `EntryDoor` (a
 ShutterDoor in the room's first two tile columns), `ExitDoor` (kept locked until
-the win) and `Exit` (a StageGoal kept hidden until the win). `tools/
-gen_power_plant.gd` has both kinds. A boss isn't put back by the EnemyRespawner;
-the arena owns it.
+the win, for a mid-boss room you walk on from) and `Exit` (a StageGoal kept hidden
+until the win). Every prototype stage uses `EntryDoor` and `Exit`. A boss isn't
+put back by the EnemyRespawner; the arena owns it.
+
+Some things a new boss has to know:
+
+- A boss is the arena's child, so `home` is in the arena's coordinates, not the
+  level's.
+- Tint a boss's sprite with `self_modulate`, not `modulate`: the hit flash resets
+  `modulate` to white.
+- The base class doesn't clear a boss's shots on a reset. Each boss keeps track
+  of what it fired and frees it in `_on_reset()` and on death.
 
 Boss music is `assets/audio/music/boss.wav`, and the door, bar-fill, explosion
 and victory sounds are in `assets/audio/sfx/`. All of them came over from the
-`reference/full-framework` branch.
+`reference/full-framework` branch. So did `assets/audio/music/stage.wav`, which
+the three second stages share. Only one of them is played in a run.
 
 ## Tests
 
 | Suite | Covers |
 | --- | --- |
-| `test_foundry` | the Foundry played piece by piece with real input: every jump, the tunnel, both hook pits, the ledge, the ladder, the cracked wall, the exit |
-| `test_power_plant` | the platform ride, the shaft (Nell's ledge, the far ledge, the straight drop), the shutters, the hooks over the spikes |
-| `test_bosses` | both fights: the intro and hold, the bar, attacks seen, staying in the room, damage and the slide cap, the hit flash, enraging, the win, the reset on a death |
+| `test_foundry` | the Foundry played piece by piece with real input: every jump, the tunnel, both hook pits, the ledge, the ladder, the cracked wall, the boss door |
+| `test_hive_guard` | the Foundry's fight: the intro and hold, the bar, stings and dives, staying in the room, the slide cap, the hit flash, enraging, the win revealing the exit |
+| `test_rooftops` | the Rooftops with real input (each gap, the fatal fall, hooks, balcony, ladder, fire escape, lift, water tower, every civilian and cache), then Weathervane: each attack after its tell, aimed bolts, strike warning time, enraging and the double strike, a death resetting the fight and clearing its fire, a balance bot, the exit |
+| `test_transit` | Midnight Transit with real input (fare gates, the ladder jump to the catwalk, the gate and its switch, the cart ride, Lou's clock, the rail killing you), then Railrunner: both attacks, the hook and a jump each dodging a charge, the plough, enraging, a death clearing its sparks, a balance bot, the exit |
+| `test_undercity` | the Undercity with real input (the pits, Bram's island, the drop, the cracked wall and R, the crawlway, the platforms and Sola's clock, Ivo's detour), then Broodmother: where the globs land, the brood capped and cleared, enraging, a death resetting the fight, a balance bot, the exit |
+| `test_power_plant` | the platform ride, the shaft (Nell's ledge, the far ledge, the straight drop), the breaker and its gate, the hooks over the spikes, the corridor shutter |
+| `test_bosses` | Bulwark: one boss in the stage, the shutters, leaps and slams, staying in the room, the slide cap, the hit flash, a death calling the fight off and walking back in restarting it, enraging, the win and the exit |
+| `smoke_prototype` | plays the prototype from the title through to an ending and back, once down each branch |
 
-The two stage suites share `tools/tests/route_test.gd`, which clears the enemies
-and runs each obstacle as a separate segment. If a stage is regenerated and
-something stops being reachable, it says which.
+The stage suites share `tools/tests/route_test.gd`, which clears the enemies and
+runs each obstacle as a separate segment. If a stage is regenerated and something
+stops being reachable, it says which. One thing to know when writing one: the
+harness's `place()` sends the hero's `respawned` signal, which calls a boss fight
+off, so a test that moves the hero mid-fight sets the position directly instead.

@@ -1,0 +1,33 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://src/projectile.gd" id="1_p"]
+[ext_resource type="Texture2D" path="res://assets/greybox/bomb.png" id="2_t"]
+[ext_resource type="PackedScene" path="res://src/bosses/broodmother_splat.tscn" id="3_s"]
+
+[sub_resource type="CircleShape2D" id="C"]
+resource_local_to_scene = true
+radius = 4.0
+
+[node name="BroodmotherGlob" type="Area2D"]
+collision_layer = 32
+collision_mask = 3
+script = ExtResource("1_p")
+speed = 120.0
+damage = 3
+lifetime = 4.0
+offscreen_margin = 48.0
+gravity_accel = 520.0
+max_fall = 600.0
+spin_degrees_per_second = 360.0
+impact = ExtResource("3_s")
+breaks_tiles = false
+hostile = true
+
+[node name="Sprite" type="Sprite2D" parent="."]
+modulate = Color(0.5, 1, 0.3, 1)
+scale = Vector2(1.25, 1.25)
+texture = ExtResource("2_t")
+hframes = 2
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("C")

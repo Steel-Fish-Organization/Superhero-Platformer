@@ -6,19 +6,21 @@ extends SceneTree
 ## WARNING: this OVERWRITES levels/foundry.tscn. Once you start editing the
 ## scene in the Godot editor, stop running this or you'll lose those edits.
 ##
-## A short teaching stage, five screens, in the mould of Mega Man X's intro
+## A short teaching stage, six screens, in the mould of Mega Man X's intro
 ## stage and Super Mario Bros. 1-1: each new thing turns up first somewhere it
 ## can't hurt you, then once more with a threat. In order -- rescue, shoot,
 ## jump, slide, hooks, ledges, ladders, cracked walls, spikes. A faint sign on
-## the wall names each the first time.
+## the wall names each the first time. Then the stage's boss, HIVE GUARD --
+## Mega Man X's intro stage ends on a giant wasp-like machine too.
 ##
-##             col 2                    col 3
-##   row 0     [ C  top of the ladder  ..  spikes, exit ]
+##             col 2                    col 3         col 4
+##   row 0     [ C  top of the ladder  ..  spikes ][ D boss ]
 ##   row 1     [ A  start  ..  2 screens ][ B ladder ]
 ##              col 0           col 1
 ##
 ##   A -> B   walk right
 ##   B -> C   climb the ladder
+##   C -> D   through the shutter; beat Hive Guard and the exit appears
 ##
 ## Three people to save: Milo, standing in the open; Pia, up on a ledge; and
 ## Tess, at the far end with a danger clock on her.
@@ -35,12 +37,14 @@ func _initialize() -> void:
 	b.room("RoomA", Vector2i(0, 1), Vector2i(2, 1))
 	b.room("RoomB", Vector2i(2, 1))
 	b.room("RoomC", Vector2i(2, 0), Vector2i(2, 1))
+	b.room("RoomD", Vector2i(4, 0))
 	b.backdrop(0, 161, 30, BOTTOM)
-	b.backdrop(108, 215, 0, 29)
+	b.backdrop(108, 269, 0, 29)
 
 	_room_a()
 	_room_b()
 	_room_c()
+	_room_d()
 	b.player_spawn(3, F)
 	b.save("res://levels/foundry.tscn")
 	quit()
@@ -112,13 +116,12 @@ func _room_b() -> void:
 
 # ---------------------------------------------------------------------------
 # C -- two screens: a cracked wall hiding a canister, spikes under hooks,
-#      Tess on a clock, and the exit
+#      Tess on a clock, and the boss door
 # ---------------------------------------------------------------------------
 func _room_c() -> void:
 	b.block(108, 108, 0, FC - 1)              # back wall
 	b.ground(108, 148, FC, 29)
 	b.ground(152, 215, FC, 29)                # the ladder comes up through 149..151
-	b.block(215, 215, 0, FC - 1)              # end wall
 
 	# Behind you as you come off the ladder: a room sealed by a cracked wall,
 	# with the Bomb canister and an upgrade inside.
@@ -141,6 +144,25 @@ func _room_c() -> void:
 	b.enemy("flyer", 196, FC - 10)
 	b.civilian(204, FC, {&"display_name": "Tess", &"danger_time": 12.0})
 
-	var goal := b.spawn("res://src/level/stage_goal.tscn", "StageGoal", 212, FC,
+	# At the boss door: somewhere to come back to, and a top-up on the way in.
+	b.checkpoint(209, FC)
+	b.pickup(212, FC, Pickup.Kind.HEALTH_LARGE)
+
+
+# ---------------------------------------------------------------------------
+# D -- the boss room: HIVE GUARD
+# ---------------------------------------------------------------------------
+func _room_d() -> void:
+	b.ground(216, 269, FC, 29)
+	b.block(216, 217, 0, FC - 7)              # wall over the way in
+	b.block(268, 269, 0, FC - 1)              # end wall
+	# Two platforms to get out from under it.
+	b.oneway(225, 230, FC - 6)
+	b.oneway(255, 260, FC - 6)
+
+	b.arena("BossArena", Vector2i(4, 0), "res://src/bosses/hive_guard.tscn", 243, FC - 13)
+	b.shutter("EntryDoor", 216, FC - 6, FC - 1)
+	var goal := b.spawn("res://src/level/stage_goal.tscn", "Exit", 250, FC,
 		{&"outro": "res://src/cutscenes/greybox_outro.tscn"})
-	goal.name = "StageGoal"
+	goal.name = "Exit"
+	b.leave()

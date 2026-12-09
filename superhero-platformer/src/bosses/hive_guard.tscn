@@ -16,7 +16,7 @@ contact_damage = 4
 use_gravity = false
 
 [node name="Sprite" type="Sprite2D" parent="."]
-modulate = Color(1, 0.82, 0.7, 1)
+self_modulate = Color(1, 0.82, 0.7, 1)
 scale = Vector2(2, 2)
 texture = ExtResource("2_wasp")
 hframes = 7

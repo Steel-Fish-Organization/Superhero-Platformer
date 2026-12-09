@@ -178,6 +178,10 @@ var energy: Array[int] = []
 
 var _hurt_timer := 0.0
 var _invuln := 0.0
+## Counts down after a respawn. A hazard's list of what it touches is a
+## frame behind, so without this one that just killed you would kill you again
+## at the checkpoint.
+var _respawn_grace := 0.0
 var _spawn_point := Vector2.ZERO
 var _slide_timer := 0.0
 var _slide_cooldown := 0.0
@@ -771,10 +775,14 @@ func current_weapon() -> Weapon:
 	return weapons[clampi(weapon_index, 0, weapons.size() - 1)]
 
 
+## Q. Skips a special that's out of ammo: there's nothing to fire with it.
 func next_weapon() -> void:
-	if weapons.size() <= 1:
-		return
-	select_weapon(wrapi(weapon_index + 1, 0, weapons.size()))
+	var index := weapon_index
+	for _i in weapons.size() - 1:
+		index = wrapi(index + 1, 0, weapons.size())
+		if not is_spent(index):
+			select_weapon(index)
+			return
 
 
 ## Equips the weapon in slot `index`. The pause menu uses this.
@@ -800,6 +808,12 @@ func energy_of(index: int) -> int:
 ## True if the weapon in slot `index` has a bar that can run down.
 func weapon_uses_energy(index: int) -> bool:
 	return index >= 0 and index < weapons.size() and weapons[index] != null and weapons[index].uses_energy()
+
+
+## True if the weapon in slot `index` hasn't enough energy left for one shot.
+## The bomb costs 2, so a single unit left is as good as none.
+func is_spent(index: int) -> bool:
+	return weapon_uses_energy(index) and energy_of(index) < weapons[index].energy_cost
 
 
 ## The main gun, plus whatever special GameState says you're carrying, with
@@ -957,14 +971,23 @@ func _fire(weapon: Weapon) -> void:
 	if same_tier >= weapon.max_active:
 		return
 
-	# Out of energy: nothing comes out. The cost is the tier actually fired, so
-	# a charged shot can cost more than a tap.
+	# Out of energy: back to the main gun, which fires instead, so a press is
+	# never wasted. The cost is the tier actually fired, so a charged shot can
+	# cost more than a tap.
+	var ran_out := false
 	if weapon.energy_cost > 0:
 		if energy_of(weapon_index) < weapon.energy_cost:
+			if weapon_index == MAIN or weapons.is_empty():
+				return
+			select_weapon(MAIN)
+			_fire(weapons[MAIN])
 			return
 		energy[weapon_index] -= weapon.energy_cost
 		energy_changed.emit(weapon_index, energy[weapon_index], max_energy)
 		_sync_special()
+		# That was the last shot: switch now, so the next press fires the main
+		# gun instead of nothing.
+		ran_out = weapon_index != MAIN and is_spent(weapon_index)
 
 	# Fired along the aim. launch_angle tilts it upward on whichever side you're
 	# aiming, so the bomb still lobs.
@@ -984,6 +1007,8 @@ func _fire(weapon: Weapon) -> void:
 		_shots.append(shot)
 
 	_fire_cooldown = weapon.cooldown
+	if ran_out:
+		select_weapon(MAIN)
 
 
 # ---------------------------------------------------------------------------
@@ -1043,7 +1068,7 @@ func _shoulder() -> Vector2:
 ## instead of vanishing, as in Mega Man.
 func take_damage(amount: int, from: Node = null) -> bool:
 	# Sliding is invincible -- shots pass straight through.
-	if _invuln > 0.0 or _hurt_timer > 0.0 or frozen or dying or sliding:
+	if _invuln > 0.0 or _respawn_grace > 0.0 or _hurt_timer > 0.0 or frozen or dying or sliding:
 		return false
 
 	health = maxi(health - amount, 0)
@@ -1115,7 +1140,7 @@ func _die() -> void:
 ## flashing from a hit, which is the one thing that gets you across spikes.
 ## Returns true if it killed.
 func kill() -> bool:
-	if _invuln > 0.0 or frozen or dying:
+	if _invuln > 0.0 or _respawn_grace > 0.0 or frozen or dying:
 		return false
 	health = 0
 	health_changed.emit(health, max_health)
@@ -1273,6 +1298,7 @@ func respawn() -> void:
 	_charge = 0.0
 	_hurt_timer = 0.0
 	_invuln = 0.0
+	_respawn_grace = 0.1
 	_set_shape(false)
 	anim_spr.visible = true
 	anim_spr.play(&"idle")
@@ -1312,6 +1338,7 @@ func _tick_timers(delta: float) -> void:
 	if Input.is_action_just_pressed(&"slide"):
 		_slide_buffer = slide_buffer
 
+	_respawn_grace = maxf(0.0, _respawn_grace - delta)
 	if _invuln > 0.0:
 		_invuln -= delta
 		# flicker while you can't be hit

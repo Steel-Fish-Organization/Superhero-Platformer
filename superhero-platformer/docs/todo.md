@@ -37,7 +37,7 @@ Working as intended for testing (Dec 2026), but may change.
       reach her. Is that readable, or does everyone miss her?
 - [ ] **The 5-second danger clock on every greybox civilian.** Only matters on
       the full game's route now, which still starts at the greybox.
-- [ ] **Neutral in both stages gives the dark ending.** Does that feel earned, or
+- [ ] **Neutral in every stage gives the dark ending.** Does that feel earned, or
       harsh to a player who never let anyone die?
 - [ ] **Ammo scarcity.** 28 Ricochet shots or 14 Bombs, not refilled on death.
 - [ ] **Drop rate.** 30% per enemy, and enemies come back, so farming is possible.
@@ -46,15 +46,17 @@ Working as intended for testing (Dec 2026), but may change.
 
 - [x] Title screen: new game, continue, quit
 - [x] Two endings, hero and dark, and the rule that picks one
-- [x] A prototype stage graph that stops after the second stage
-- [x] Boss framework, a mid-boss and a stage boss
-- [x] A new first stage (Foundry District) and a Mega Man style second stage
-      (Power Plant). Every path leads to the Power Plant; the path you took
-      changes who's there
+- [x] A prototype stage graph that stops after the third stage
+- [x] Boss framework, and one boss per stage
+- [x] A first stage (Foundry District, boss Hive Guard) and a Mega Man style
+      last stage (Power Plant, boss Bulwark). Every path leads to the Power
+      Plant; the path you took changes who's there
 - [x] Music assigned to each stage, and to the boss fights
-- [ ] **Separate second stages per path?** The old plan had Rooftops (hero),
-      Midnight Transit (neutral) and Undercity (dark). `gen_power_plant.gd` could
-      build variants of the Power Plant for each if the branch should show more.
+- [x] **A second stage per path:** Rooftops (hero), Midnight Transit (neutral)
+      and Undercity (dark), each with its own boss
+- [ ] **The three path stages share one music track** (`stage.wav`, from the
+      reference branch). Only one of them is played per run, but each could
+      have its own.
 - [x] **The HUD's hero/neutral/dark panel** is off by default now: a debug view,
       switched on with ROUTE PANEL in the options.
 - [ ] **The earned-upgrades list** in the HUD's bottom-left sits over the floor

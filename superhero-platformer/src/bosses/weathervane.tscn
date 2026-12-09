@@ -1,0 +1,29 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/bosses/weathervane.gd" id="1_vane"]
+[ext_resource type="Texture2D" path="res://assets/sprites/enemies/basic_bee_bot.png" id="2_bee"]
+
+[sub_resource type="CircleShape2D" id="Circle_body"]
+radius = 14.0
+
+[node name="Weathervane" type="CharacterBody2D"]
+collision_layer = 4
+script = ExtResource("1_vane")
+boss_name = "WEATHERVANE"
+bar_color = Color(0.45, 0.85, 1, 1)
+max_health = 24
+contact_damage = 4
+use_gravity = false
+
+[node name="Sprite" type="Sprite2D" parent="."]
+self_modulate = Color(0.62, 0.82, 1, 1)
+position = Vector2(0, -22)
+scale = Vector2(2, 2)
+texture = ExtResource("2_bee")
+hframes = 10
+vframes = 4
+frame = 1
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+position = Vector2(0, -20)
+shape = SubResource("Circle_body")

@@ -1,14 +1,16 @@
 extends SceneTree
-## Plays the prototype end to end, scene changes and all: title, new game, two
-## stages, the ending, its card, and back to the title -- once for each ending.
-## The second run leaves for the title after its first stage and continues.
+## Plays the prototype end to end, scene changes and all: title, new game, three
+## stages, the ending, its card, and back to the title -- once down each branch,
+## so every stage is loaded through the router. The second run leaves for the
+## title at its last stage and continues.
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/smoke_prototype.gd
 
-const RUNS := [["H", "N"], ["N", "N"]]
+const RUNS := [["H", "H", "N"], ["N", "N", "N"], ["D", "N", "H"]]
 const WANT := [
-	"TitleScreen", "Foundry", "GreyboxOutro:H", "PowerPlant", "Ending:H", "EndingCard", "TitleScreen",
-	"Foundry", "GreyboxOutro:N", "PowerPlant", "TitleScreen", "PowerPlant", "Ending:D", "EndingCard", "TitleScreen",
+	"TitleScreen", "Foundry", "GreyboxOutro:H", "Rooftops", "PowerPlant", "Ending:H", "EndingCard", "TitleScreen",
+	"Foundry", "GreyboxOutro:N", "Transit", "PowerPlant", "TitleScreen", "PowerPlant", "Ending:D", "EndingCard", "TitleScreen",
+	"Foundry", "GreyboxOutro:D", "Undercity", "PowerPlant", "Ending:H", "EndingCard", "TitleScreen",
 ]
 
 var state: Node
@@ -38,7 +40,7 @@ func _physics_process(_delta: float) -> bool:
 	if frame == 1:
 		change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 		return false
-	if frame > 6000:
+	if frame > 12000:
 		return finish()
 	if frame < 5 or router.is_busy() or current_scene == null or current_scene == last_scene:
 		return false
@@ -73,6 +75,8 @@ func finish_stage(level: Node) -> void:
 	var code: String = RUNS[runs_done][state.path_history.size()]
 	if code == "H":
 		level.tracker.saved = level.tracker.total
+	elif code == "D":
+		level.tracker.lost = level.tracker.total
 	var goal := get_first_node_in_group(&"stage_goal")
 	goal.result_time = 0.1
 	goal._finish(level.player)

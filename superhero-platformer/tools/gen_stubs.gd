@@ -19,11 +19,10 @@ const BG := Vector2i(5, 0)
 const FLOOR_ROW := 24
 const BOTTOM_ROW := 29
 
-## Every stage the graph names except the greybox, which is a real level.
+## Every stage the graph names that has no content yet. Rooftops, Midnight
+## Transit and Undercity are real levels now, built by tools/gen_rooftops.gd,
+## gen_transit.gd and gen_undercity.gd.
 const STUBS: Array[Dictionary] = [
-	{"id": &"rooftops", "name": "ROOFTOPS"},
-	{"id": &"transit", "name": "MIDNIGHT TRANSIT"},
-	{"id": &"undercity", "name": "UNDERCITY"},
 	{"id": &"sky_spire", "name": "SKY REFINERY"},
 	{"id": &"deep_channel", "name": "DEEP CHANNEL"},
 	{"id": &"scrap_canyon", "name": "SCRAP CANYON"},

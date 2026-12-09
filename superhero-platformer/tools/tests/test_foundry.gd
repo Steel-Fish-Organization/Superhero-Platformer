@@ -1,7 +1,7 @@
 extends RouteTest
 ## FOUNDRY DISTRICT, the first stage, played through piece by piece with real
 ## input: every jump, the slide tunnel, the hooks, the ledge, the ladder, the
-## cracked wall and the exit. If the level is ever rebuilt with gen_foundry.gd
+## cracked wall and the boss door. If the level is ever rebuilt with gen_foundry.gd
 ## and something stops being reachable, this says which.
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_foundry.gd
@@ -27,7 +27,7 @@ func build_segments() -> void:
 	segments.append(["and the bomb canister is behind it", _canister])
 	segments.append(["the hooks carry you over the spikes", _spike_pit])
 	segments.append(["the charge coil is a jump up from the spike hooks", _coil])
-	segments.append(["the exit ends the stage", _exit])
+	segments.append(["the shutter at the end lets you into the boss room", _boss_door])
 
 
 func _layout(_t: int) -> String:
@@ -166,14 +166,14 @@ func _coil(t: int) -> String:
 	return hook_then_up(t, px(171, FC - 8), func() -> bool: return state.has_upgrade(&"charge_coil"))
 
 
-func _exit(t: int) -> String:
-	var goal: Node = get_first_node_in_group(&"stage_goal")
+func _boss_door(t: int) -> String:
+	var door: ShutterDoor = node("BossArena/EntryDoor")
 	match t:
 		0: place(px(207, FC))
 		2: press(&"move_right")
-	if goal.finished:
-		return "PASS"
-	return "FAIL: " + where() if t > 200 else ""
+	if camera.current.name == "RoomD" and not camera.transitioning and door.is_shut():
+		return "PASS" if player.global_position.x > 218 * 8 else "FAIL: shut on the wrong side, " + where()
+	return "FAIL: %s, door %s" % [where(), door.state] if t > 600 else ""
 
 
 func _left_list() -> String:

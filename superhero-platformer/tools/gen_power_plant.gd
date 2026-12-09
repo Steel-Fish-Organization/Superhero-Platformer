@@ -6,20 +6,20 @@ extends SceneTree
 ## WARNING: this OVERWRITES levels/power_plant.tscn. Once you start editing the
 ## scene in the Godot editor, stop running this or you'll lose those edits.
 ##
-## The Mega Man stage formula, short: an entrance, a drop, a mid-boss behind a
-## shutter, one more trick, a checkpoint in the boss corridor, then two
-## shutters and the boss. Like Wood Man's stage in Mega Man 2, which puts a
-## guard dog in a room of its own halfway through.
+## The Mega Man stage formula, short: an entrance, a drop, a room with a trick
+## to it, one more trick, a checkpoint in the boss corridor, then two shutters
+## and the boss. It's the last stage of the demo, so it's the one every path
+## arrives at.
 ##
 ##   cols   0 .. 1        2         3          4          5         6
 ##   row 0  [ A entrance ][ B drop ]
-##   row 1                [ shaft  ][ C mid-  ][ D hooks ][ E      ][ F boss ]
-##                                    boss       spikes    corridor
+##   row 1                [ shaft  ][ C break-][ D hooks ][ E      ][ F boss ]
+##                                    er         spikes    corridor
 ##
 ##   A  walk in; a moving platform over a pit; Gus and the Ricochet canister
 ##   B  a drop shaft; Nell on a ledge partway down, if you steer for her
-##   C  HIVE GUARD. The shutter shuts behind you; the far one opens when it's
-##      beaten
+##   C  the breaker room: the way on is a powered gate, and you hang from the
+##      breaker switch to open it
 ##   D  hooks over a long spike pit; Kit at the far end, on a clock
 ##   E  the boss corridor: a shutter in, a checkpoint, capsules
 ##   F  BULWARK. Beat it and the exit opens
@@ -107,20 +107,30 @@ func _room_b() -> void:
 
 
 # ---------------------------------------------------------------------------
-# C -- the mid-boss room
+# C -- the breaker room: hang from the switch to open the gate
 # ---------------------------------------------------------------------------
 func _room_c() -> void:
 	b.ground(162, 215, F, BOTTOM)
 	b.block(162, 163, 30, F - 7)              # wall over the way in
-	b.block(214, 215, 30, F - 7)              # wall over the way out
-	# Two platforms to get out from under it.
-	b.oneway(171, 176, F - 6)
-	b.oneway(201, 206, F - 6)
+	b.block(214, 215, 30, F - 5)              # wall over the gate
 
-	b.arena("MidBossArena", Vector2i(3, 1), "res://src/bosses/hive_guard.tscn", 189, 41)
-	b.shutter("EntryDoor", 162, F - 6, F - 1)
-	b.shutter("ExitDoor", 214, F - 6, F - 1)
-	b.leave()
+	# The breaker hangs where a standing jump reaches it. Like a hook: jump
+	# into it, and your weight throws it. It stays thrown. (It goes in before
+	# the gate: a machine looks for its switch when it starts up.)
+	b.sign("HANG ON THE BREAKER", 170, F - 15)
+	b.spawn("res://src/machines/hook_switch.tscn", "Breaker", 180, F - 7, {&"channel": &"breaker"})
+
+	# The gate fills the four-tile gap under that wall: two door panels on one
+	# channel, sliding up into it together while the breaker is thrown.
+	for top in [F * LevelBuilder.T - 13, F * LevelBuilder.T - 19]:
+		var gate := b.spawn("res://src/machines/powered_door.tscn", "Gate", 214, F, {
+			&"channel": &"breaker", &"opening": Vector2(0, -32),
+		})
+		gate.position = Vector2(214 * LevelBuilder.T + 4, top)
+
+	# Something in the way while you work it out.
+	b.enemy("hopper", 194, F)
+	b.enemy("drone", 204, F - 10)
 
 
 # ---------------------------------------------------------------------------

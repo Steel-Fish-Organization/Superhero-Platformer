@@ -1,0 +1,30 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://src/projectile.gd" id="1_p"]
+[ext_resource type="Texture2D" path="res://assets/greybox/shot.png" id="2_t"]
+
+[sub_resource type="CircleShape2D" id="C"]
+resource_local_to_scene = true
+radius = 3.0
+
+[node name="RailrunnerSpark" type="Area2D"]
+collision_layer = 32
+collision_mask = 3
+script = ExtResource("1_p")
+speed = 160.0
+damage = 3
+lifetime = 3.2
+gravity_accel = 600.0
+spin_degrees_per_second = 720.0
+bounces = 8
+bounciness = 0.9
+breaks_tiles = false
+hostile = true
+
+[node name="Sprite" type="Sprite2D" parent="."]
+modulate = Color(1, 0.92, 0.45, 1)
+texture = ExtResource("2_t")
+hframes = 3
+
+[node name="Shape" type="CollisionShape2D" parent="."]
+shape = SubResource("C")

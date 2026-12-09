@@ -6,7 +6,7 @@ or dark, worked out at the exit, Shadow the Hedgehog style.
 **Status:** M1 to M4 are built — the outcome rule, the exit, the objectives
 panel, the stage graph, the router, per-path populations and the endings. The two jobs that
 blocked content (the upgrade/cache split and the level contract) are done too.
-The prototype's two stages and its bosses are built too ([levels.md](levels.md)).
+The prototype's five stages, each with a boss, are built too ([levels.md](levels.md)).
 What's left is content for the full game; [§11](#11-everything-still-to-do)
 lists every stage and system still outstanding. The Mega Man-style loop around
 all this — lives, drops, weapon energy, pause — is in
@@ -269,12 +269,13 @@ The rule works for a run of any length. The stage graph names its ending cutscen
 so the prototype and the full game can have different ones. More than two endings
 means a richer `ending_code()`, and is still open (§9).
 
-**The prototype's route** is `src/core/prototype_graph.tres`: Foundry District,
-then Power Plant whatever the outcome, then the ending. The branch shows in who's
-at the Power Plant rather than in which stage it is (§6, and
-[levels.md](levels.md)). The full
-game's graph is untouched in `stage_graph.tres`. `GRAPH_PATH` in
-`src/autoload/game_state.gd` picks which one is played.
+**The prototype's route** is `src/core/prototype_graph.tres`, three stages per
+run: Foundry District, then Rooftops (hero), Midnight Transit (neutral) or
+Undercity (dark) depending on how the Foundry went, then the Power Plant, which
+all three lead to, then the ending. Each stage ends in a boss fight. Who's at the
+Power Plant also depends on how you arrived (§6, and [levels.md](levels.md)). The
+full game's graph is in `stage_graph.tres`; its first branch uses the same three
+stages. `GRAPH_PATH` in `src/autoload/game_state.gd` picks which one is played.
 
 ### How levels plug together
 
@@ -403,16 +404,16 @@ caches: its tiles are mid-rebuild, so caches are left for whoever's rebuilding i
 
 ### Stages
 
-All eight exist and route correctly. Only the greybox has content. The
-prototype has its own two stages, `foundry` and `power_plant`, outside this
-table; see [levels.md](levels.md).
+All eight exist and route correctly. The greybox and the three tier-1 stages have
+content; the tier-1 stages are shared with the prototype. The prototype's own
+`foundry` and `power_plant` are outside this table; see [levels.md](levels.md).
 
 | Stage | Act | Reached by | State |
 | --- | --- | --- | --- |
 | `greybox` (Foundry District) | opening | start of the run | real content, no boss |
-| `rooftops` | 1 | hero | stub |
-| `transit` (Midnight Transit) | 1 | neutral | stub |
-| `undercity` | 1 | dark | stub |
+| `rooftops` | 1 | hero | **real**, with a boss ([levels.md](levels.md)) |
+| `transit` (Midnight Transit) | 1 | neutral | **real**, with a boss |
+| `undercity` | 1 | dark | **real**, with a boss |
 | `sky_spire` (Sky Refinery) | 2 | hero-ish routes | stub |
 | `deep_channel` | 2 | mixed routes | stub |
 | `scrap_canyon` | 2 | darker routes | stub |
@@ -428,7 +429,7 @@ Ordered roughly by how much the design above depends on them.
 
 | System | Why it matters | Notes |
 | --- | --- | --- |
-| **Bosses** | **built** — a mid-boss and a stage boss in the Power Plant; the alert level speeds them up | `src/bosses/`, [levels.md](levels.md) |
+| **Bosses** | **built** — one per prototype stage, five in all; the alert level speeds them up | `src/bosses/`, [levels.md](levels.md) |
 | **Upgrade caches** | **built** — §4 | `src/items/upgrade_cache.tscn` |
 | **Hazards** | **built** — spikes, fire and electric, optionally on a cycle; they kill civilians too (`Cause.HAZARD`) | `src/level/hazard.tscn` |
 | **Endings** | **built** — M4; the two scripts are first drafts | `src/cutscenes/ending.tscn` |

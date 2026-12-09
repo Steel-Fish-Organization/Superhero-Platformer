@@ -1,14 +1,14 @@
 extends RouteTest
-## The boss fights in the Power Plant: the mid-boss HIVE GUARD and the stage
-## boss BULWARK. Walking in, the shutter, the intro and the filling bar, that
-## each boss actually fights and stays in its room, damage and the slide cap,
-## enraging, the win, the way on opening, and a fight called off by a death.
+## BULWARK, the Power Plant's boss and the last of the demo: the corridor and
+## the two shutters, that it leaps, shoots and slams and stays in its room, damage
+## and the slide cap, the hit guard, enraging, a fight called off by a death and
+## started again, and the win revealing the exit. Hive Guard, the Foundry's boss,
+## has its own suite: test_hive_guard.gd.
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_bosses.gd
 
 const F := 54
 
-var mid: BossArena
 var final: BossArena
 var hud: Node
 
@@ -18,28 +18,24 @@ func level_path() -> String:
 
 
 func build_segments() -> void:
-	mid = node("MidBossArena")
 	final = node("BossArena")
 	hud = get_first_node_in_group(&"hud")
-	segments.append(["bosses wait out of sight, and aren't respawned like enemies", _dormant])
-	segments.append(["walking in shuts the door and starts the mid-boss intro", _mid_intro])
-	segments.append(["the hero is held while its bar fills, then the fight starts", _mid_fill])
-	segments.append(["the mid-boss stings and dives, and stays in its room", _mid_fights])
-	segments.append(["shots hurt it; a slide only does a little", _damage])
-	segments.append(["it shrugs off hits while it's still flashing", _guard])
-	segments.append(["low on health, it gets meaner", _enrage])
-	segments.append(["beaten, it explodes and the way out unlocks", _mid_beaten])
-	segments.append(["and the hero can walk on", _walk_on])
+	segments.append(["one boss, waiting out of sight, and not respawned like enemies", _dormant])
 	segments.append(["the boss room: two shutters and the fight starts", _boss_intro])
 	segments.append(["Bulwark leaps, shoots and slams, and stays in its room", _boss_fights])
+	segments.append(["shots hurt it; a slide only does a little", _damage])
+	segments.append(["it shrugs off hits while it's still flashing", _guard])
 	segments.append(["dying mid-fight calls the fight off", _boss_reset])
 	segments.append(["walking back in starts it again from the top", _boss_again])
+	segments.append(["low on health, it gets meaner", _enrage])
 	segments.append(["beating Bulwark reveals the exit, which ends the stage", _boss_beaten])
 
 
 func _dormant(_t: int) -> String:
 	var problems := []
-	for arena in [mid, final]:
+	if get_nodes_in_group(&"boss").size() != 1:
+		problems.append("%d bosses, wanted 1" % get_nodes_in_group(&"boss").size())
+	for arena in [final]:
 		var boss: Boss = arena.boss
 		if boss == null:
 			problems.append("%s has no boss" % arena.name)
@@ -59,55 +55,10 @@ func _dormant(_t: int) -> String:
 	return "PASS" if problems.is_empty() else "FAIL: " + ", ".join(problems)
 
 
-func _mid_intro(t: int) -> String:
-	match t:
-		0: place(px(156, F))
-		2: press(&"move_right")
-	if mid.state == BossArena.State.INTRO:
-		var door: ShutterDoor = mid.get_node(^"EntryDoor")
-		var ok: bool = door.is_shut() and player.frozen and mid.boss.visible and hud.is_showing_boss()
-		return "PASS" if ok else "FAIL: door shut %s, frozen %s, boss shown %s, bar %s" % [
-			door.is_shut(), player.frozen, mid.boss.visible, hud.is_showing_boss()]
-	return "FAIL: arena state %d, %s" % [mid.state, where()] if t > 600 else ""
-
-
-func _mid_fill(t: int) -> String:
-	if mid.state == BossArena.State.INTRO:
-		if not player.frozen:
-			return "FAIL: the hero could move during the intro"
-		return "FAIL: the intro never ended" if t > 600 else ""
-	var boss: Boss = mid.boss
-	var music: AudioStreamPlayer = level.get_node(^"Music")
-	var ok: bool = mid.state == BossArena.State.FIGHT and boss.is_fighting() and not player.frozen \
-		and boss.displayed_health == boss.max_health and hud._boss_health == boss.max_health \
-		and music.stream == mid.music and music.playing
-	return "PASS" if ok else "FAIL: state %d, bar %d/%d, music %s" % [mid.state, hud._boss_health, boss.max_health, music.stream]
-
-
-## Lets it fight a hero who can't be hurt, and watches what it does.
-func _mid_fights(t: int) -> String:
-	var boss = mid.boss
-	player._invuln = 1.0
-	if t == 0:
-		s["seen"] = {}
-		s["shots"] = 0
-		s["out"] = 0
-	s["seen"][boss.action] = true
-	s["shots"] = maxi(s["shots"], _hostile_shots())
-	if not mid.rect().has_point(boss.global_position):
-		s["out"] += 1
-	if t < 900:
-		return ""
-	var stung: bool = s["seen"].has(boss.Action.STING_TELL)
-	var dived: bool = s["seen"].has(boss.Action.DIVE)
-	var ok: bool = stung and dived and s["shots"] > 0 and s["out"] == 0
-	return "PASS" if ok else "FAIL: stung %s, dived %s, shots %d, frames outside %d" % [stung, dived, s["shots"], s["out"]]
-
-
 ## Enemy fire in the air. A boss's shots are added beside it, in its arena.
 func _hostile_shots() -> int:
 	var n := 0
-	for holder in [level, mid, final]:
+	for holder in [level, final]:
 		for child in holder.get_children():
 			if child is Projectile and child.hostile:
 				n += 1
@@ -121,7 +72,7 @@ func hit(boss: Boss, amount: int, from: Node = null) -> void:
 
 
 func _damage(_t: int) -> String:
-	var boss: Boss = mid.boss
+	var boss: Boss = final.boss
 	var before := boss.health
 	hit(boss, 3)
 	var shot := before - boss.health
@@ -133,7 +84,7 @@ func _damage(_t: int) -> String:
 
 
 func _guard(t: int) -> String:
-	var boss: Boss = mid.boss
+	var boss: Boss = final.boss
 	if t == 0:
 		s["before"] = boss.health
 		hit(boss, 1)
@@ -147,36 +98,9 @@ func _guard(t: int) -> String:
 
 
 func _enrage(_t: int) -> String:
-	var boss = mid.boss
+	var boss = final.boss
 	hit(boss, boss.health - 4)
-	return "PASS" if boss.enraged and boss.stings == 5 and boss.is_fighting() else "FAIL: health %d, enraged %s" % [boss.health, boss.enraged]
-
-
-func _mid_beaten(t: int) -> String:
-	var boss: Boss = mid.boss
-	var door: ShutterDoor = mid.get_node(^"ExitDoor")
-	if t == 0:
-		player._invuln = 2.0
-		hit(boss, 99)
-		if boss.phase != Boss.Phase.DYING:
-			return "FAIL: not dying after a fatal hit"
-		if not door.locked:
-			return "FAIL: the door unlocked before the explosions were done"
-	if not door.locked:
-		var music: AudioStreamPlayer = level.get_node(^"Music")
-		var ok: bool = boss.phase == Boss.Phase.DEFEATED and not boss.visible and not hud.is_showing_boss() \
-			and music.stream == level.music
-		return "PASS" if ok else "FAIL: phase %d, bar up %s, music %s" % [boss.phase, hud.is_showing_boss(), music.stream]
-	return "FAIL: the door stayed locked" if t > 400 else ""
-
-
-func _walk_on(t: int) -> String:
-	match t:
-		0: place(px(208, F))
-		2: press(&"move_right")
-	if camera.current.name == "RoomD" and not camera.transitioning:
-		return "PASS" if mid.get_node(^"ExitDoor").locked == false else "FAIL: relocked"
-	return "FAIL: " + where() if t > 400 else ""
+	return "PASS" if boss.enraged and boss.spread_shots == 5 and boss.is_fighting() else "FAIL: health %d, enraged %s" % [boss.health, boss.enraged]
 
 
 func _boss_intro(t: int) -> String:

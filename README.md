@@ -472,9 +472,13 @@ godot --headless --fixed-fps 60 --path . --script tools/tests/test_hanging.gd
 | `test_loop` | lives, respawns, specials and ammo, drops, the pause menu, hazards |
 | `test_shell` | the prototype's route, which ending a run earns, CONTINUE, the title screen |
 | `test_foundry` | the first stage played piece by piece: every jump, hook, ledge and wall |
-| `test_power_plant` | the second stage: the platform, the drop shaft, the shutters, the spike hooks |
-| `test_bosses` | both boss fights, from the shutter to the win, and a fight called off by a death |
-| `smoke_prototype` | plays the prototype from title to title, once per ending |
+| `test_hive_guard` | the Foundry's boss, from the shutter to the win |
+| `test_rooftops` | the hero-path second stage and its boss, Weathervane |
+| `test_transit` | the neutral-path second stage and its boss, Railrunner |
+| `test_undercity` | the dark-path second stage and its boss, Broodmother |
+| `test_power_plant` | the last stage: the platform, the drop shaft, the breaker, the spike hooks |
+| `test_bosses` | Bulwark, from the shutter to the win, and a fight called off by a death |
+| `smoke_prototype` | plays the prototype from title to title, once down each branch |
 | `smoke_route` | walks a run through the full game's graph |
 
 Each prints PASS/FAIL per check and a failure count at the end. `--fixed-fps 60`
@@ -488,10 +492,13 @@ filling in `step(frame)`.
 ```bash
 python tools/gen_greybox.py                              # placeholder art + tileset
 godot --headless --path . --script tools/gen_level.gd    # rebuilds greybox.tscn
-godot --headless --path . --script tools/gen_stubs.gd    # rebuilds the 7 stub stages
+godot --headless --path . --script tools/gen_stubs.gd    # rebuilds the 4 stub stages
 godot --headless --path . --script tools/gen_workshop.gd # rebuilds the workshop bench
 godot --headless --path . --script tools/gen_foundry.gd     # the prototype's first stage
-godot --headless --path . --script tools/gen_power_plant.gd # the prototype's second stage
+godot --headless --path . --script tools/gen_rooftops.gd    # second stage, hero path
+godot --headless --path . --script tools/gen_transit.gd     # second stage, neutral path
+godot --headless --path . --script tools/gen_undercity.gd   # second stage, dark path
+godot --headless --path . --script tools/gen_power_plant.gd # the prototype's last stage
 ```
 
 The level generator **overwrites** `levels/greybox.tscn` — handy while the level
@@ -526,15 +533,16 @@ settles the run, and the HUD shows all three outcomes while you play, greying ou
 the ones you can no longer reach. Civilians can now be killed by enemy fire as
 well as by their danger clocks — never by you.
 
-That outcome then **takes you somewhere**. The prototype is two stages:
-**Foundry District**, a short teaching stage, then **Power Plant**, a Mega Man
-style stage with a mid-boss and a boss. How you finish the Foundry changes who's
-in the Power Plant; how you finish the Power Plant picks the hero or the dark
-ending. Both stages and the boss fights are described in `docs/levels.md`. The
-route lives in `src/core/prototype_graph.tres`; rearranging the game is editing
-that one file. The full game's longer route, through the greybox and seven
-placeholder stages, is in `stage_graph.tres`, and `GRAPH_PATH` in
-`game_state.gd` picks which one is played.
+That outcome then **takes you somewhere**. A run through the prototype is three
+stages, each ending in a boss fight. **Foundry District** is a short teaching
+stage. How you finish it picks the second stage: **Rooftops** (hero), **Midnight
+Transit** (neutral) or **Undercity** (dark). All three lead to the **Power
+Plant**, a Mega Man style stage, and how you finish that picks the hero or the
+dark ending. Every stage and boss is described in `docs/levels.md`. The route
+lives in `src/core/prototype_graph.tres`; rearranging the game is editing that
+one file. The full game's longer route, through the greybox, the same three
+second stages and four placeholder stages, is in `stage_graph.tres`, and
+`GRAPH_PATH` in `game_state.gd` picks which one is played.
 
 A stage also **plays differently depending on how you got there**. Arrive at the
 greybox on a hero run and there's someone extra up in the gallery; arrive on a
