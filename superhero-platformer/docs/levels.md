@@ -18,20 +18,29 @@ you arrive at the Power Plant also changes who's there (see
 The route is `src/core/prototype_graph.tres`.
 
 Every stage is short and simple on purpose: each one exists to show the
-mechanics off, not to be a finished level. They're built by scripts, since tile
-data can't be hand-written in a scene:
+mechanics off, not to be a finished level.
+
+**The stages live as level editor files.** Each one's master copy is
+`levels/editor/<id>.json` (`foundry`, `rooftops`, `transit`, `undercity`,
+`power_plant`): open it in the level editor (LEVEL EDITOR on the title screen in
+a debug build, then File > Open…), change it, and export it from there (Stage >
+Export & add to route, or File > Export), which writes `levels/<id>.tscn`. To
+rebuild every stage scene from its JSON at once:
 
 ```bash
-godot --headless --path . --script tools/gen_foundry.gd       # levels/foundry.tscn
-godot --headless --path . --script tools/gen_rooftops.gd      # levels/rooftops.tscn
-godot --headless --path . --script tools/gen_transit.gd       # levels/transit.tscn
-godot --headless --path . --script tools/gen_undercity.gd     # levels/undercity.tscn
-godot --headless --path . --script tools/gen_power_plant.gd   # levels/power_plant.tscn
+godot --headless --path . --script tools/export_editor_levels.gd
 ```
 
-Each overwrites its scene. Once someone edits a stage in the Godot editor, stop
-running its generator, or those edits are lost. Shared helpers are in
-`tools/level_builder.gd`.
+Don't edit the `.tscn` files by hand or in the Godot editor: the next export
+overwrites them, and `tools/tests/test_stages.gd` fails while a scene is out of
+date with its JSON. See [level-editor.md](level-editor.md#the-stages-live-here-importing-and-re-exporting).
+
+They were first built by scripts (`tools/gen_foundry.gd`, `gen_rooftops.gd`,
+`gen_transit.gd`, `gen_undercity.gd`, `gen_power_plant.gd`, with helpers in
+`tools/level_builder.gd`), then imported into the editor. Those generators are
+retired: they'd overwrite the editor's work with the old layout, so they refuse
+to run without `-- --force`, and are kept as a record. The coordinates in the
+tables below are still the stages' tiles.
 
 Rooftops, Midnight Transit and Undercity are also the first branch of the full
 game's route (`stage_graph.tres`). `levels/greybox.tscn` is still the test level

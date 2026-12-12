@@ -1,4 +1,14 @@
 extends SceneTree
+## RETIRED. This stage now lives in levels/editor/foundry.json: open it in the
+## level editor, and export it from there (Stage > Export & add to route, or
+## tools/export_editor_levels.gd). Running this generator would overwrite
+## levels/foundry.tscn with the old layout and lose the editor's work, so it
+## refuses to run unless you ask for it:
+##
+##     godot --headless --path . --script tools/gen_foundry.gd -- --force
+##
+## Kept as the record of how the stage was first built.
+##
 ## Builds levels/foundry.tscn, the first stage: FOUNDRY DISTRICT.
 ##
 ##     godot --headless --path . --script tools/gen_foundry.gd
@@ -33,6 +43,10 @@ var b: LevelBuilder
 
 
 func _initialize() -> void:
+	if not "--force" in OS.get_cmdline_user_args():
+		printerr("tools/gen_foundry.gd is retired: the stage lives in levels/editor/foundry.json now. Use the level editor, or add -- --force to overwrite levels/foundry.tscn anyway.")
+		quit(1)
+		return
 	b = LevelBuilder.new("Foundry", &"foundry", "res://assets/8Bit-Sounds/Songs/Shutter ( lab level ).mp3")
 	b.room("RoomA", Vector2i(0, 1), Vector2i(2, 1))
 	b.room("RoomB", Vector2i(2, 1))

@@ -79,3 +79,35 @@ static func backup(level: EditorLevel, file_name: String) -> String:
 
 static func stage_path(id: String) -> String:
 	return "%s/%s.tscn" % [STAGE_DIR, EditorLevel.sanitize_id(id)]
+
+
+## The editor levels that are stages: their JSON is in the project's level
+## folder and they've been exported before (levels/<id>.tscn is there) or put
+## on a route. [{"path": json path, "level": EditorLevel, "scene": tscn path}]
+static func stage_levels(dir_path := PROJECT_DIR) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for file in DirAccess.get_files_at(dir_path):
+		if not file.ends_with(".json"):
+			continue
+		var path := "%s/%s" % [dir_path, file]
+		var level := EditorLevel.load_file(path)
+		if level == null:
+			continue
+		var scene := stage_path(level.id)
+		if FileAccess.file_exists(scene) or String(level.stage.get("placed", "")) != "":
+			out.append({"path": path, "level": level, "scene": scene})
+	return out
+
+
+## Compiles every stage level (see stage_levels()) to its scene. Returns a
+## line per level: what was written, or what went wrong.
+static func export_all(dir_path := PROJECT_DIR) -> Array[String]:
+	var lines: Array[String] = []
+	for entry in stage_levels(dir_path):
+		var compiler := LevelCompiler.new()
+		var err := compiler.export_scene(entry["level"], entry["scene"])
+		var line := "%s -> %s: %s" % [String(entry["path"]).get_file(), entry["scene"], "ok" if err == OK else error_string(err)]
+		if not compiler.warnings.is_empty():
+			line += "  (" + "; ".join(compiler.warnings) + ")"
+		lines.append(line)
+	return lines

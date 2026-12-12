@@ -1,4 +1,14 @@
 extends SceneTree
+## RETIRED. This stage now lives in levels/editor/undercity.json: open it in the
+## level editor, and export it from there (Stage > Export & add to route, or
+## tools/export_editor_levels.gd). Running this generator would overwrite
+## levels/undercity.tscn with the old layout and lose the editor's work, so it
+## refuses to run unless you ask for it:
+##
+##     godot --headless --path . --script tools/gen_undercity.gd -- --force
+##
+## Kept as the record of how the stage was first built.
+##
 ## Builds levels/undercity.tscn, the dark path's middle stage: UNDERCITY.
 ##
 ##     godot --headless --path . --script tools/gen_undercity.gd
@@ -43,6 +53,10 @@ var b: LevelBuilder
 
 
 func _initialize() -> void:
+	if not "--force" in OS.get_cmdline_user_args():
+		printerr("tools/gen_undercity.gd is retired: the stage lives in levels/editor/undercity.json now. Use the level editor, or add -- --force to overwrite levels/undercity.tscn anyway.")
+		quit(1)
+		return
 	b = LevelBuilder.new("Undercity", &"undercity", "res://assets/audio/music/stage.wav")
 	b.room("RoomA", Vector2i(0, 0))
 	b.room("RoomB", Vector2i(0, 1), Vector2i(2, 1))

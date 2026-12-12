@@ -13,13 +13,15 @@ ready, export it as a stage scene and put it on a route.
 
 File > Exit (Ctrl+Q) goes back to the title. The editor reopens the last file you
 had open. `levels/editor/sample.json` is a small city level with a ladder shaft
-and a Bulwark room, to poke at.
+and a Bulwark room, to poke at, and the five prototype stages are there too
+(`foundry.json`, `rooftops.json`, `transit.json`, `undercity.json`,
+`power_plant.json`): see [The stages live here](#the-stages-live-here-importing-and-re-exporting).
 
 ## The screen
 
 | Where | What |
 | --- | --- |
-| Top bar | File, Undo/Redo, the seven tools, Theme, View, Level settings, **> Play**, **> From here**, and `?` for help |
+| Top bar | File, Undo/Redo, the seven tools, Theme, View, Level settings, **Stage** (where it goes in the game), **> Play**, **> From here**, and `?` for help |
 | Left | The palette in seven categories, with a description of the current brush underneath. Every slot has a tooltip. |
 | Centre | The level, drawn with the real tiles, with the grid, screen lines, camera rooms with their names, and a bubble over any enemy carrying an item |
 | Right | The **inspector** for the selected thing, and **CHECKS**: problems with the level. Click one to jump to it. |
@@ -42,7 +44,7 @@ whole level, Home or H to jump to the start.
 | G | Fill | Fills the connected area. |
 | I | Pick | Eyedropper. Alt+click does the same with any tool. |
 | V | Select | Edit a thing in the inspector, drag it, Delete removes it, Ctrl+D duplicates it. Clicking a hazard selects its whole strip, where you set damage, on/off times and phase. |
-| M | Rooms | Camera rooms; see below |
+| M | Rooms | Draw camera rooms, split and join them, grow the level; see [Rooms](#rooms) |
 
 | Keys | |
 | --- | --- |
@@ -84,20 +86,44 @@ first visit counts as neutral.
 
 ## Rooms
 
-The camera works in Mega Man rooms. By default each row of screens with anything
-in it is one horizontal room, split wherever a screen is empty. With the Rooms
-tool:
+The camera works in Mega Man rooms: it scrolls inside a room, and slides to the
+next one when the hero walks through the edge between them. A room is one
+screen tall (it scrolls sideways) or one screen wide (it scrolls up and down),
+never both. Press **M** (or **Rooms** in the top bar) to see and draw them.
 
-- Click a vertical screen edge to add or remove a **room break**: the camera
-  stops there and transitions.
-- Drag up or down across screens to make a **vertical shaft**; click or
-  right-click one to remove it.
+In the Rooms tool every screen is drawn: **drawn rooms** are solid green
+outlines, **automatic rooms** dashed blue-grey ones, **boss rooms** red, and
+screens no room covers are dark and say *no room*. Each room is labelled with
+its name and size. The status bar sums the tool up while it's picked.
 
-**Boss rooms:** placing a boss makes its screen a boss room: a room of its own,
-the boss fight, and a shutter in the screen's left doorway. Leave a 4–6 tile gap
-in the left edge with wall above it, for the shutter. A goal in that screen
-becomes the exit that appears when the boss is beaten; with no goal, the exit
-appears in the middle of the room. One boss per screen.
+| Do this | And |
+| --- | --- |
+| **Drag across screens** | draws a room over them. The drag snaps to whole screens and keeps to the way you dragged further: across makes a row, down makes a column. The orange preview shows the room as you go. |
+| **Drag (or click) inside one screen** | makes a one-screen room there. A plain click on a screen that's already in a room selects that room instead. |
+| **Drag over rooms you drew** | replaces the part you drew over; what's left of them stays (a room cut in the middle becomes two). |
+| **Drag past the edge** | grows the level to fit (up to 24 × 12 screens). Growing left or up shifts everything, as Level settings does. |
+| **Click a room** | selects it. The inspector shows its screens and kind, a name box, **Delete room**, **Split into single screens**, **Join with…** for a neighbour it lines up with, and **Keep as a drawn room** for an automatic one. |
+| **Click an edge inside a room** | splits the room there (the edge lights red under the mouse). |
+| **Click the edge between two rooms** | joins them, when they line up (it lights green). |
+| **Right-click a room**, or **Delete** with one selected | deletes it. |
+| **The + tabs** on each side of the level | add a column or row of screens on that side. |
+
+Drawn rooms exist even over empty screens: draw the room first, then fill it.
+Screens with something in them that no drawn room covers still get
+**automatic rooms**: each row of used screens is one room, split wherever a
+screen is empty. So a quick level needs no rooms drawn at all, and old levels
+keep working.
+
+**Boss rooms:** placing a boss makes its screen a boss room: a room of its own
+(cut out of any room drawn over it), the boss fight, and a shutter in the
+screen's left doorway. Leave a 4–6 tile gap in the left edge with wall above it,
+for the shutter. A goal in that screen becomes the exit that appears when the
+boss is beaten; with no goal, the exit appears in the middle of the room. One
+boss per screen.
+
+**Names:** rooms are lettered RoomA, RoomB… left to right. A drawn room can be
+given its own name in the inspector; the imported stages keep the names the
+tests know them by.
 
 ## Playtest
 
@@ -124,24 +150,123 @@ first) and New level. New, Open and Exit ask about unsaved changes.
 | an exported build | `user://levels/` |
 
 **File > Export** (Godot-editor runs only) writes `res://levels/<stage id>.tscn`,
-a stage scene built the same way as the generated ones. To put it on a route, add
-it to `src/core/prototype_graph.tres` (or `stage_graph.tres`):
+a stage scene built the same way as the generated ones. To put it on a route as
+well, use the Stage panel (next section). Exporting again overwrites the scene,
+so keep editing the JSON in the editor rather than the exported scene.
 
-```
-&"my_stage": {
-"name": "MY STAGE",
-"H": &"power_plant",
-"N": &"power_plant",
-"D": &"power_plant"
-},
+## Putting a level in the game
+
+A run is a route of stages: each stage's hero, neutral and dark finish leads to
+another stage, or ends the run (see [three-paths.md](three-paths.md) §8). The
+**Stage** button in the top bar (or File > Stage: export & add to route…) opens
+the panel that puts this level on a route.
+
+| Setting | What |
+| --- | --- |
+| **Route** | the prototype's (`src/core/prototype_graph.tres`, what NEW GAME plays now) or the full game's (`src/core/stage_graph.tres`) |
+| **Stage id** | the scene's file name (`levels/<id>.tscn`) and the stage's name in the graph: lower case letters, digits and underscores. Under it the panel says whether it's a new stage, already on the route (exporting would replace it), or put there by this level before. |
+| **Display name** | the name the game shows for it |
+| **Start** | *A run starts here*: makes it the route's first stage |
+| **Comes after** | the ways in: a stage and which of its outcomes leads here, e.g. *after MIDNIGHT TRANSIT on Neutral*. **+ Add a way in** adds one; **x** takes one off (that outcome then ends the run, and the checks say so). |
+| **Hero / Neutral / Dark leads to** | where each finish of this stage goes: a stage on the route, or *(ends the run)*, which plays the ending |
+| **Outro** | a comic page played after the stage's goal, before the next stage. Outros are the `*_outro.tscn` scenes in `src/cutscenes/`. |
+
+On the right, **the route as it will be** with this stage in it: every stage a
+box, columns by how far into a run it is, arrows for each outcome (H gold, N
+grey, D red; outcomes going the same way share an arrow), END for outcomes that
+end the run, and this stage outlined in gold. Under it, the checks.
+
+**Export & add to route** (Godot-editor runs only, like File > Export) writes
+`res://levels/<id>.tscn` and edits the graph `.tres` to match: this stage's
+entry, and each way in pointed at it. Every other entry is kept. It refuses to
+leave the route broken: an outcome leading to a stage that isn't on the route,
+or a stage with no scene, stops it and nothing is written. A stage no run can
+reach is only a warning. If the id is already on the route and this level
+didn't put it there, it asks before replacing it.
+
+The settings are kept in the level file (`"stage"`), so the panel remembers
+them; after Export & add to route the level is saved too, if it has a file.
+
+### Play in run
+
+**Play in run** (in the Stage panel) starts a real run at this level, so you
+see it between its neighbours: the router loads it as a stage, with the real
+HUD, lives and pause menu; its goal settles hero, neutral or dark, and the
+route carries on to whichever stage that leads to, and on to the ending. It
+plays the level as it is in the editor (nothing needs exporting first) on the
+route as the panel shows it.
+
+**Play in run arrives** picks the path you come in on. The run is set up as if
+you'd played along the route to here on that path (the panel finds a way
+through the stages before it), so arrival populations (*Exists for*) and the
+ending behave as they will in the game. If nothing leads here on that path,
+you arrive on it anyway.
+
+Back to the editor: **BACK TO EDITOR** on the pause menu, F5 or Tab, or the run
+reaching the title screen (after the ending, or TITLE SCREEN on game over).
+Like a playtest, a run never touches your save: GameState is put aside and
+restored after, autosave is off, and the save path points at a scratch file
+(`user://editor_run/`) while it lasts. The level is backed up first.
+
+## The stages live here: importing and re-exporting
+
+The five prototype stages (Foundry, Rooftops, Midnight Transit, Undercity,
+Power Plant) are editor levels now: `levels/editor/<id>.json` is each stage's
+**master copy**, and `levels/<id>.tscn` is what the editor exports from it.
+Open one with File > Open…, change it, and Stage > Export & add to route (or
+File > Export) writes the scene. Their old generators are retired (below).
+
+**File > Import stage…** lists the scenes in `res://levels/` and turns the one
+you pick into an editor level, opened unsaved; save it into `levels/editor/` to
+make it that stage's master copy. (A stage that's already there says so in the
+list: open the JSON instead.) The importer (`src/editor/importer.gd`) brings
+across:
+
+| From the scene | In the editor |
+| --- | --- |
+| Tiles and Background layers | tiles and back wall, and the theme from the tiles' row |
+| Rooms | drawn rooms with their names; *automatic rooms* is turned off, so there are no others |
+| Enemies (and what they carry), items, canisters, caches, checkpoints, hooks, civilians, goals, springs, fire bars, icicles and rubble, ferris wheels | the same things, with their settings |
+| Moving platforms, hook switches, powered doors, shutters | machines with their travel, timing and channels; a stack of door panels that slides as one is one gate; a work cart keeps its wheels (Look: Work cart) |
+| Signs (the faint labels that teach a move) | Sign, with its text and faintness |
+| Pop_* groups | each thing's **Exists for** |
+| Hazard strips, water and current zones | hazard, water and current cells; a hazard that spares civilians or is tinted keeps that |
+| A boss arena | the boss and its exit goal; the arena's door, if it isn't where the editor would put one |
+| The music, the backdrop, the goal's outro, the stage's place on the routes | the level's music and backdrop setting, and its Stage settings |
+
+Every object keeps its **node name** (`node_name`), because the test suites
+find things by name (`BossArena`, `Exit`, `Breaker1`, `Platform1`,
+`CorridorDoor`…), and its exact position where it wasn't on its cell's anchor
+(`offset`, in pixels). A setting the editor has no field for is kept as a
+**raw** property and set again on export: Weathervane's `max_health` in
+Rooftops, the Transit maintenance gate's taller opening. The inspector says
+when a thing carries any of these. Anything that can't be represented at all
+is listed in the import report, never dropped silently.
+
+**Re-exporting everything:** File > Re-export all stages… (Godot-editor runs
+only), or headless:
+
+```bash
+"$G" --headless --path . --script tools/export_editor_levels.gd
 ```
 
-and point another stage's outcome at `&"my_stage"`. Exporting again overwrites
-the scene, so keep editing the JSON in the editor rather than the exported scene.
+compiles every `levels/editor/*.json` that's a stage (exported before, or put
+on a route) to its `levels/<id>.tscn`. Do it after changing the compiler, the
+catalog, or a scene the stages are built from. `tools/tests/test_stages.gd`
+fails when an exported scene is out of date with its JSON.
+
+**The retired generators:** `tools/gen_foundry.gd`, `gen_rooftops.gd`,
+`gen_transit.gd`, `gen_undercity.gd` and `gen_power_plant.gd` are kept as the
+record of how the stages were first built, but they'd overwrite the scene with
+the old layout and lose the editor's work, so they refuse to run without
+`-- --force`. Edit the JSON in the editor instead.
 
 ## The level file
 
-JSON, version 1. A newer version than the editor knows is refused.
+JSON, version 2: one cell per line, so a big stage stays readable in a diff. A
+newer version than the editor knows is refused. Version 1 files still open:
+their room breaks and vertical shafts become drawn rooms, the same rooms as
+before, and the file is saved as version 2 the next time.
 
 | Key | What |
 | --- | --- |
@@ -150,9 +275,11 @@ JSON, version 1. A newer version than the editor knows is refused.
 | `tiles`, `background` | `{"x,y": [column, row]}` in the tileset (below) |
 | `hazards` | `{"x,y": "spikes"}`, or `{"look", "on", "off", "phase", "damage"}` |
 | `water`, `currents` | `["x,y"]`, `{"x,y": "right"}` |
-| `objects` | `[{"type", "cell", "props"}]` |
-| `rooms` | `{"mode": "auto", "breaks": ["sx,sy"], "shafts": [[sx, top, bottom]]}` |
-| `settings`, `editor` | current speed; the camera and zoom you left at |
+| `objects` | `[{"type", "cell", "props"}]`. Besides the inspector's fields, props can hold `node_name` (the node's name in the stage), `offset` (`[x, y]` px from the cell's anchor), `raw` (`{property: value}` as Godot text, set on export), and on a boss `door` (`[x, top, bottom]` in tiles, `[]` for none), `door_raw` and `arena_name` |
+| `rooms` | the drawn rooms: `[{"cell": [sx, sy], "screens": [w, h], "name": "RoomA"}]` (name optional) |
+| `settings` | `current_speed`; `backdrop`: false leaves the far background out; `auto_rooms`: false gives uncovered screens no room |
+| `stage` | where it goes in the game (the Stage panel): `graph`, `name`, `from` `[[stage, "N"]]`, `next` `{"H", "N", "D"}`, `outro`, `first`, `placed` |
+| `editor` | the camera and zoom you left at |
 
 ## Themes, hazards and mechanics
 
@@ -186,7 +313,6 @@ Hazards hurt civilians too, as spikes always have.
 - Hazard strips are one tile tall per row (paint several rows for a deep pool).
 - Boss rooms have a shutter on the left only: no mid-boss room you walk on from,
   and boss stats aren't editable.
-- Rooms are automatic, plus breaks and vertical shafts.
 - The far background only shows in play.
 
 ## How it's built
@@ -199,6 +325,11 @@ Hazards hurt civilians too, as spikes always have.
 | `src/editor/compiler.gd` | `LevelCompiler`: level data → a Level node, and export to .tscn. Lives in `src/` because `tools/` isn't in exported builds. |
 | `src/editor/catalog.gd` | palette entries, anchors, property schemas. **Add a new placeable thing here.** |
 | `src/editor/playtest.gd`, `playtest_level.gd` | playtests; `GameState.snapshot()` / `restore()` keep the save safe |
+| `src/editor/route.gd` | `EditorRoute`: a level's place on a route, the checks, writing the graph, the way a run arrives |
+| `src/editor/route_diagram.gd` | the Stage panel's picture of the route |
+| `src/editor/importer.gd` | `EditorImporter`: a stage scene → an editor level, with a report; and `signature()` / `differences()`, which compare two stages node by node |
+| `tools/export_editor_levels.gd` | re-exports every editor level that's a stage (`LevelFiles.export_all()`) |
+| `src/editor/run_session.gd` | `EditorRun`: Play in run. Plays a copy of the route whose `StageGraph.scene_overrides` points this stage at the compiled level. |
 | `src/editor/validator.gd`, `level_files.gd`, `icons.gd`, `level_canvas.gd` | checks, file locations, drawing |
 | `tools/gen_theme_tiles.gd` | draws the theme tiles into `assets/greybox/tiles.png` (row 0, the greybox, is copied unchanged) |
 | `src/hazards/` | water and current zones, falling hazard, spring, fire bar |
@@ -214,7 +345,14 @@ An object placed in a cell sits on the floor below it (enemies, items, gizmos),
 hangs from the top of the cell (hooks, switches, icicles), or is centred on it
 (fire bar). Zones and hazard strips are rectangles from their top-left.
 
-Tests: `test_editor` (data, painting, undo, anchors, rooms, the compiler, boss
-wiring, a compiled level played to its goal with the save untouched, export),
-`test_editor_ui` (the same through real mouse and keyboard input) and `test_kit`
-(tiles, every hazard and mechanic, carried items).
+Tests: `test_editor` (data, painting, undo, anchors, rooms drawn, split,
+joined, grown past the edge and read from version 1 files, the compiler, boss
+wiring, the route: placing a stage, its checks, the way a run arrives, writing
+the graph; a compiled level played to its goal with the save untouched,
+export), `test_editor_ui` (the same through real mouse and keyboard input,
+rooms and the Stage panel and importing included), `test_editor_run` (Play in
+run: a real run through the router, populations by arrival, on to the next
+stage, back to the editor with the save and the route untouched),
+`test_stages` (every stage on both routes is sound; every stage's JSON
+exports to the scene on disk) and `test_kit` (tiles, every hazard and
+mechanic, carried items).

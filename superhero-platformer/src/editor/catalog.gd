@@ -334,8 +334,14 @@ static func anchor_position(anchor: String, cell: Vector2i) -> Vector2:
 	return Vector2(cell * T)
 
 
+## Where an object is, in pixels: its cell's anchor, plus its "offset" (an
+## imported stage's object that wasn't on an anchor keeps where it was).
 static func object_position(obj: Dictionary) -> Vector2:
-	return anchor_position(entry(obj["type"]).get("anchor", "floor"), obj["cell"])
+	var pos := anchor_position(entry(obj["type"]).get("anchor", "floor"), obj["cell"])
+	var off: Variant = (obj.get("props", {}) as Dictionary).get("offset", null)
+	if off is Array and (off as Array).size() >= 2:
+		pos += Vector2(float(off[0]), float(off[1]))
+	return pos
 
 
 # ---------------------------------------------------------------------------
@@ -370,6 +376,7 @@ static func props_for(type: String) -> Array[Dictionary]:
 			out.append({"key": "seconds", "label": "Seconds", "type": "float", "default": 3.0, "min": 0.5, "max": 30.0, "step": 0.5})
 			out.append({"key": "phase", "label": "Phase", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05})
 			out.append({"key": "channel", "label": "Channel", "type": "text", "default": "", "hint": "empty = always moving"})
+			out.append({"key": "look", "label": "Look", "type": "enum", "default": "", "options": [["", "Plain"], ["cart", "Work cart (wheels and a lamp)"]]})
 		"switch":
 			out.append({"key": "channel", "label": "Channel", "type": "text", "default": "A"})
 			out.append({"key": "momentary", "label": "Only while held", "type": "bool", "default": false})
@@ -403,6 +410,8 @@ static func props_for(type: String) -> Array[Dictionary]:
 				"default": float(scene_default(FALLING_SCENE, "respawn_time", 3.0)), "min": 0.5, "max": 30.0, "step": 0.5})
 		"sign":
 			out.append({"key": "text", "label": "Text", "type": "text", "default": "HELLO"})
+			out.append({"key": "alpha", "label": "Faintness", "type": "float", "default": 0.32, "min": 0.1, "max": 1.0, "step": 0.01,
+				"hint": "how strongly it shows on the wall"})
 	if group != "boss" and not type in ["start", "goal"]:
 		out.append({"key": "paths", "label": "Exists for", "type": "enum", "default": "", "options": PATH_OPTIONS})
 	return out

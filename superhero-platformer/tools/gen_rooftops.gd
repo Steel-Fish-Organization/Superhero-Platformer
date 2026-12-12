@@ -1,4 +1,14 @@
 extends SceneTree
+## RETIRED. This stage now lives in levels/editor/rooftops.json: open it in the
+## level editor, and export it from there (Stage > Export & add to route, or
+## tools/export_editor_levels.gd). Running this generator would overwrite
+## levels/rooftops.tscn with the old layout and lose the editor's work, so it
+## refuses to run unless you ask for it:
+##
+##     godot --headless --path . --script tools/gen_rooftops.gd -- --force
+##
+## Kept as the record of how the stage was first built.
+##
 ## Builds levels/rooftops.tscn, the hero path's middle stage: ROOFTOPS.
 ##
 ##     godot --headless --path . --script tools/gen_rooftops.gd
@@ -36,6 +46,10 @@ var b: LevelBuilder
 
 
 func _initialize() -> void:
+	if not "--force" in OS.get_cmdline_user_args():
+		printerr("tools/gen_rooftops.gd is retired: the stage lives in levels/editor/rooftops.json now. Use the level editor, or add -- --force to overwrite levels/rooftops.tscn anyway.")
+		quit(1)
+		return
 	b = LevelBuilder.new("Rooftops", &"rooftops", "res://assets/audio/music/stage.wav")
 	b.room("RoomA", Vector2i(0, 1), Vector2i(2, 1))
 	b.room("RoomB", Vector2i(2, 0), Vector2i(1, 2))

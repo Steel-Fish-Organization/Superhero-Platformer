@@ -22,6 +22,12 @@ var warnings: Array[String] = []
 
 var _root: Node2D
 var _counts := {}
+## Node names objects ask for (their "node_name" prop), which generated names
+## step round, and the names used so far.
+var _reserved := {}
+var _used := {}
+## The name the next _spawn() gives its node, from the object being placed.
+var _name_next := ""
 var _tiles: TileMapLayer
 var _level: EditorLevel
 
@@ -34,6 +40,12 @@ var _level: EditorLevel
 func compile(level: EditorLevel, options := {}) -> Node2D:
 	warnings.clear()
 	_counts.clear()
+	_reserved.clear()
+	_used.clear()
+	for obj in level.objects:
+		var wanted := String((obj["props"] as Dictionary).get("node_name", ""))
+		if wanted != "":
+			_reserved[wanted] = true
 	_level = level
 	var playtest: bool = options.get("playtest", false)
 	_root = Node2D.new()
@@ -44,7 +56,8 @@ func compile(level: EditorLevel, options := {}) -> Node2D:
 		_root.set(&"music", load(level.music))
 	_root.set(&"stage_id", StringName(options.get("stage_id", level.id)))
 
-	_add_backdrop(level)
+	if bool(level.settings.get("backdrop", true)):
+		_add_backdrop(level)
 	var tileset: TileSet = EditorCatalog.tileset()
 	var bg := TileMapLayer.new()
 	bg.name = "Background"
@@ -112,7 +125,7 @@ func compile(level: EditorLevel, options := {}) -> Node2D:
 		var parent: Node2D = _root
 		if paths != "":
 			parent = _population(populations, paths)
-		_place(obj, parent, playtest)
+		_place_named(obj, parent, playtest)
 
 	_add_hazards(level)
 	_add_zones(level)
@@ -218,9 +231,8 @@ func _spawn(path: String, base_name: String, pos: Vector2, parent: Node, props :
 	if not ResourceLoader.exists(path):
 		warnings.append("%s isn't built yet; left out." % path)
 		return null
-	_counts[base_name] = _counts.get(base_name, 0) + 1
 	var node := (load(path) as PackedScene).instantiate() as Node2D
-	node.name = "%s%d" % [base_name, _counts[base_name]]
+	node.name = _take_name(base_name)
 	node.position = pos
 	for key in props:
 		if key in node:
@@ -229,6 +241,73 @@ func _spawn(path: String, base_name: String, pos: Vector2, parent: Node, props :
 			warnings.append("%s has no property '%s' yet." % [base_name, key])
 	parent.add_child(node)
 	return node
+
+
+## A name for a new node: the one the object asked for if it's free, else
+## base_name and the next number not taken.
+func _take_name(base_name: String) -> String:
+	var wanted := _name_next
+	if wanted != "":
+		_name_next = next_name(wanted)
+		if not _used.has(wanted):
+			_used[wanted] = true
+			return wanted
+		warnings.append("Two things are called %s; one is renamed." % wanted)
+	while true:
+		_counts[base_name] = _counts.get(base_name, 0) + 1
+		var name := "%s%d" % [base_name, _counts[base_name]]
+		if not _reserved.has(name) and not _used.has(name):
+			_used[name] = true
+			return name
+	return base_name
+
+
+## "Gate1" -> "Gate2"; "Cart" -> "Cart2". The names a gate's later panels get.
+static func next_name(name: String) -> String:
+	var i := name.length()
+	while i > 0 and name[i - 1] >= "0" and name[i - 1] <= "9":
+		i -= 1
+	if i == name.length():
+		return name + "2"
+	return name.left(i) + str(int(name.substr(i)) + 1)
+
+
+## Where a gate's panels go (their centres' y), for a gate height px tall
+## standing on bottom: 26 px panels stacked up from the floor, the top one
+## flush with the gate's top.
+static func gate_panels(bottom: float, height: float) -> Array[float]:
+	var out: Array[float] = []
+	var panels := maxi(ceili(height / 26.0), 1)
+	for i in panels:
+		var centre_y := bottom - 13.0 - i * 26.0
+		if i == panels - 1:
+			centre_y = bottom - height + 13.0
+		out.append(centre_y)
+	return out
+
+
+## Places an object under its own node name, if it has one, then sets the
+## properties it keeps raw (an imported stage's, the editor has no field for).
+func _place_named(obj: Dictionary, parent: Node2D, playtest: bool, origin := Vector2.ZERO) -> Node:
+	var props: Dictionary = obj["props"]
+	_name_next = String(props.get("node_name", ""))
+	var node := _place(obj, parent, playtest, origin)
+	_name_next = ""
+	if node:
+		apply_raw(node, props.get("raw", {}), warnings)
+	return node
+
+
+## Sets {property: value as var_to_str text} on a node.
+static func apply_raw(node: Node, raw: Variant, problems: Array[String]) -> void:
+	if not (raw is Dictionary):
+		return
+	for key in raw:
+		var value: Variant = str_to_var(String(raw[key]))
+		if key in node:
+			node.set(key, value)
+		else:
+			problems.append("%s has no property '%s'." % [node.name, key])
 
 
 func _place(obj: Dictionary, parent: Node2D, playtest: bool, offset := Vector2.ZERO) -> Node:
@@ -270,6 +349,8 @@ func _place(obj: Dictionary, parent: Node2D, playtest: bool, offset := Vector2.Z
 			var goal := _spawn(e["scene"], "Goal", pos, parent)
 			if goal and playtest:
 				goal.set(&"auto_advance", false)
+			if goal:
+				_set_outro(goal)
 			return goal
 		"checkpoint":
 			return _spawn(e["scene"], "Checkpoint", pos, parent)
@@ -287,7 +368,10 @@ func _place(obj: Dictionary, parent: Node2D, playtest: bool, offset := Vector2.Z
 			}
 			if channel != "":
 				props[&"channel"] = StringName(channel)
-			return _spawn(e["scene"], "Platform", pos, parent, props)
+			var platform := _spawn(e["scene"], "Platform", pos, parent, props)
+			if platform and String(p.get("look", "")) == "cart":
+				_dress_cart(platform)
+			return platform
 		"switch":
 			return _spawn(e["scene"], "Switch", pos, parent, {
 				&"channel": StringName(String(p["channel"])), &"momentary": bool(p["momentary"]),
@@ -311,7 +395,7 @@ func _place(obj: Dictionary, parent: Node2D, playtest: bool, offset := Vector2.Z
 			return first
 		"shutter":
 			var h := maxi(int(p["height"]), 2)
-			var top_left := Vector2(cell.x * T, (cell.y - h + 1) * T) - offset
+			var top_left := Vector2(cell.x * T, (cell.y - h + 1) * T) - offset + _nudge(obj)
 			return _spawn(e["scene"], "Shutter", top_left, parent, {
 				&"size": Vector2(2 * T, h * T), &"opens_from": int(p["opens_from"])})
 		"ferris":
@@ -335,17 +419,57 @@ func _place(obj: Dictionary, parent: Node2D, playtest: bool, offset := Vector2.Z
 			return node
 		"sign":
 			var label := Label.new()
-			_counts["Sign"] = _counts.get("Sign", 0) + 1
-			label.name = "Sign%d" % _counts["Sign"]
+			label.name = _take_name("Sign")
 			label.text = String(p["text"])
 			label.position = pos
-			label.modulate = Color(1, 1, 1, 0.32)
+			label.modulate = Color(1, 1, 1, float(p.get("alpha", 0.32)))
 			label.add_theme_font_size_override(&"font_size", 8)
 			label.z_index = -5
 			parent.add_child(label)
 			return label
 	warnings.append("Don't know how to place '%s'." % type)
 	return null
+
+
+## An object's "offset" prop, in pixels.
+static func _nudge(obj: Dictionary) -> Vector2:
+	var off: Variant = (obj.get("props", {}) as Dictionary).get("offset", null)
+	if off is Array and (off as Array).size() >= 2:
+		return Vector2(float(off[0]), float(off[1]))
+	return Vector2.ZERO
+
+
+## A moving platform dressed as a work cart: amber, two wheels and a tail lamp.
+func _dress_cart(cart: Node2D) -> void:
+	var art := cart.get_node_or_null(^"Art") as ColorRect
+	if art:
+		art.color = Color(0.85, 0.62, 0.2)
+	for x in [-13.0, 7.0]:
+		var wheel := ColorRect.new()
+		wheel.name = "Wheel%d" % (1 if x < 0.0 else 2)
+		wheel.position = Vector2(x, 3.0)
+		wheel.size = Vector2(6.0, 5.0)
+		wheel.color = Color(0.2, 0.2, 0.26)
+		wheel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cart.add_child(wheel)
+	var lamp := ColorRect.new()
+	lamp.name = "Lamp"
+	lamp.position = Vector2(12.0, -6.0)
+	lamp.size = Vector2(3.0, 3.0)
+	lamp.color = Color(1.0, 0.35, 0.25)
+	lamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cart.add_child(lamp)
+
+
+## The outro the stage's route settings give its goals (EditorRoute).
+func _set_outro(goal: Node) -> void:
+	var outro := String(_level.stage.get("outro", ""))
+	if outro == "":
+		return
+	if ResourceLoader.exists(outro):
+		goal.set(&"outro", outro)
+	else:
+		warnings.append("The outro %s isn't there; the goal goes straight on." % outro)
 
 
 ## Contract 2: an enemy carrying a pickup drops it on death.
@@ -374,14 +498,19 @@ func _add_hazards(level: EditorLevel) -> void:
 			continue
 		var defaults: Dictionary = EditorCatalog.HAZARD_DEFAULTS.get(h["look"], {})
 		var cell: Vector2i = strip["cell"]
-		_spawn(EditorCatalog.HAZARD_SCENE, "Hazard", Vector2(cell * T), _root, {
+		var strip_props := {
 			&"size": Vector2(strip["length"] * T, T),
 			&"look": look,
 			&"damage": int(h.get("damage", defaults.get("damage", -1))),
 			&"on_time": float(h.get("on", defaults.get("on", 0.0))),
 			&"off_time": float(h.get("off", defaults.get("off", 0.0))),
 			&"phase": float(h.get("phase", defaults.get("phase", 0.0))),
-		})
+		}
+		if h.has("civilians"):
+			strip_props[&"hurts_civilians"] = bool(h["civilians"])
+		if h.has("tint"):
+			strip_props[&"modulate"] = Color.html(String(h["tint"]))
+		_spawn(EditorCatalog.HAZARD_SCENE, "Hazard", Vector2(cell * T), _root, strip_props)
 
 
 ## [{"cell": leftmost Vector2i, "length": tiles, "hazard": the cells' settings}]
@@ -460,6 +589,9 @@ func _add_arena(screen: Vector2i, info: Dictionary, playtest: bool) -> void:
 	var arena := Node2D.new()
 	_counts["BossArena"] = _counts.get("BossArena", 0) + 1
 	arena.name = "BossArena" if _counts["BossArena"] == 1 else "BossArena%d" % _counts["BossArena"]
+	var boss_props: Dictionary = boss_obj["props"]
+	if String(boss_props.get("arena_name", "")) != "":
+		arena.name = String(boss_props["arena_name"])
 	arena.set_script(load("res://src/bosses/boss_arena.gd"))
 	var origin := Vector2(screen * SCREEN * T)
 	arena.position = origin
@@ -469,9 +601,17 @@ func _add_arena(screen: Vector2i, info: Dictionary, playtest: bool) -> void:
 	boss.name = packed.get_state().get_node_name(0)
 	boss.position = EditorCatalog.object_position(boss_obj) - origin
 	arena.add_child(boss)
+	apply_raw(boss, boss_props.get("raw", {}), warnings)
 
+	# The door: where the boss's "door" prop says ([x, top, bottom] in tiles,
+	# or [] for none), else the doorway in the screen's left edge.
 	var door := doorway(_level, screen)
-	if door.is_empty():
+	var spec: Variant = boss_props.get("door", null)
+	if spec is Array:
+		door = {} if (spec as Array).size() < 3 else {"x": int(spec[0]), "top": int(spec[1]), "bottom": int(spec[2])}
+	if spec is Array and (spec as Array).is_empty():
+		pass
+	elif door.is_empty():
 		warnings.append("The boss room at screen %d,%d has no doorway on its left, so it has no shutter." % [screen.x, screen.y])
 	else:
 		var shutter := (load("res://src/level/shutter_door.tscn") as PackedScene).instantiate() as Node2D
@@ -479,6 +619,7 @@ func _add_arena(screen: Vector2i, info: Dictionary, playtest: bool) -> void:
 		shutter.position = Vector2(door["x"] * T, door["top"] * T) - origin
 		shutter.set(&"size", Vector2(2 * T, (door["bottom"] - door["top"] + 1) * T))
 		arena.add_child(shutter)
+		apply_raw(shutter, boss_props.get("door_raw", {}), warnings)
 		if door.get("open_top", false):
 			warnings.append("The boss room's doorway at screen %d,%d has no wall above it; the shutter only covers 6 tiles." % [screen.x, screen.y])
 
@@ -494,6 +635,7 @@ func _add_arena(screen: Vector2i, info: Dictionary, playtest: bool) -> void:
 	var goal := (load("res://src/level/stage_goal.tscn") as PackedScene).instantiate() as Node2D
 	goal.name = "Exit"
 	goal.position = exit_pos - origin
+	_set_outro(goal)
 	if playtest:
 		goal.set(&"auto_advance", false)
 	arena.add_child(goal)

@@ -1,4 +1,14 @@
 extends SceneTree
+## RETIRED. This stage now lives in levels/editor/transit.json: open it in the
+## level editor, and export it from there (Stage > Export & add to route, or
+## tools/export_editor_levels.gd). Running this generator would overwrite
+## levels/transit.tscn with the old layout and lose the editor's work, so it
+## refuses to run unless you ask for it:
+##
+##     godot --headless --path . --script tools/gen_transit.gd -- --force
+##
+## Kept as the record of how the stage was first built.
+##
 ## Builds levels/transit.tscn, the neutral path's stage: MIDNIGHT TRANSIT.
 ##
 ##     godot --headless --path . --script tools/gen_transit.gd
@@ -36,6 +46,10 @@ var b: LevelBuilder
 
 
 func _initialize() -> void:
+	if not "--force" in OS.get_cmdline_user_args():
+		printerr("tools/gen_transit.gd is retired: the stage lives in levels/editor/transit.json now. Use the level editor, or add -- --force to overwrite levels/transit.tscn anyway.")
+		quit(1)
+		return
 	b = LevelBuilder.new("Transit", &"transit", "res://assets/audio/music/stage.wav")
 	b.room("RoomA", Vector2i(0, 0))
 	b.room("RoomB", Vector2i(0, 1), Vector2i(2, 1))

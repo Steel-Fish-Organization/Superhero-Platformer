@@ -68,7 +68,26 @@ Working as intended for testing (Dec 2026), but may change.
 
 ## Level editor
 
-Built Dec 2026; see [level-editor.md](level-editor.md). Things it doesn't do yet:
+Built Dec 2026; see [level-editor.md](level-editor.md).
+
+- [x] **Rooms are drawn:** drag across screens, split and join at edges, delete,
+      grow the level with the + tabs or a drag past the edge. (Rooms used to be
+      automatic only, with breaks and shafts; version 1 files still open.)
+- [x] **Put a level on a route from the editor:** the Stage panel, Export & add
+      to route, and Play in run.
+- [x] **One source of truth for the stages:** the five prototype stages are
+      `levels/editor/*.json` now; their generators are retired, and
+      `test_stages` fails on a stale export.
+
+Things it doesn't do yet:
+
+- [ ] **Removing a stage from a route.** The Stage panel adds and replaces;
+      taking a stage off a graph is still a hand edit of the `.tres`.
+- [ ] **Play in run from an exported build** works, but Export & add to route
+      needs the Godot editor (res:// is read-only in a build).
+- [ ] **Imported quirks kept raw:** Weathervane's `max_health` in Rooftops and
+      the Transit maintenance gate's taller opening have no inspector field.
+      Worth deciding whether they become real settings.
 
 - [ ] **Copy and paste.** No area selection or moving several things at once;
       Ctrl+D duplicates one thing.

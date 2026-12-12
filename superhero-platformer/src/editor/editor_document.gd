@@ -560,6 +560,16 @@ func set_meta_value(key: String, value: Variant) -> void:
 	_close(opened)
 
 
+## The level's route settings (EditorLevel.stage), as one undo step.
+func set_stage(settings: Dictionary) -> void:
+	if settings == level.stage:
+		return
+	var opened := _open()
+	_touch_all()
+	level.stage = settings.duplicate(true)
+	_close(opened)
+
+
 ## Switches theme. Tiles on the old theme's row move to the new one; tiles put
 ## down from another theme on purpose stay as they are.
 func set_theme(theme_name: String) -> void:
@@ -586,37 +596,176 @@ func resize(side: String, amount: int) -> bool:
 	return ok
 
 
-func toggle_room_break(screen: Vector2i) -> void:
+# ---------------------------------------------------------------------------
+# rooms
+# ---------------------------------------------------------------------------
+## Draws a room over a rectangle of screens. It's kept one screen tall or one
+## screen wide (the longer way wins). Drawn rooms it overlaps are cut back to
+## what's left of them. A rectangle past the level's edge grows the level to
+## fit (up to MAX_SCREENS), shifting everything when it grows left or up.
+## Returns {"rect": the room as it ended up, "grew": {side: screens}}, or {}.
+func draw_room(rect: Rect2i) -> Dictionary:
+	var r := rect.abs()
+	if r.size.x <= 0 or r.size.y <= 0:
+		return {}
+	if r.size.x > 1 and r.size.y > 1:
+		if r.size.x >= r.size.y:
+			r.size.y = 1
+		else:
+			r.size.x = 1
+	var grow := {"left": maxi(-r.position.x, 0), "right": maxi(r.end.x - level.size.x, 0),
+		"top": maxi(-r.position.y, 0), "bottom": maxi(r.end.y - level.size.y, 0)}
+	var room_x := EditorLevel.MAX_SCREENS.x - level.size.x
+	var room_y := EditorLevel.MAX_SCREENS.y - level.size.y
+	grow["right"] = mini(grow["right"], room_x)
+	grow["left"] = mini(grow["left"], room_x - grow["right"])
+	grow["bottom"] = mini(grow["bottom"], room_y)
+	grow["top"] = mini(grow["top"], room_y - grow["bottom"])
 	var opened := _open()
 	_touch_all()
-	if level.room_breaks.has(screen):
-		level.room_breaks.erase(screen)
+	for side in grow:
+		if grow[side] > 0:
+			level.resize(side, grow[side])
+	r.position += Vector2i(grow["left"], grow["top"])
+	r = level.clip_rect(r)
+	if r.size.x <= 0 or r.size.y <= 0:
+		_close(opened)
+		return {}
+	_cut_rooms(r)
+	level.rooms.append({"cell": r.position, "screens": r.size, "name": ""})
+	_close(opened)
+	for side in grow.keys():
+		if grow[side] == 0:
+			grow.erase(side)
+	return {"rect": r, "grew": grow}
+
+
+## Cuts a rectangle out of every drawn room it overlaps.
+func _cut_rooms(r: Rect2i) -> void:
+	var kept: Array[Dictionary] = []
+	for room in level.rooms:
+		var own := EditorLevel.room_rect(room)
+		var pieces := EditorLevel.subtract(own, r)
+		for i in pieces.size():
+			kept.append({"cell": pieces[i].position, "screens": pieces[i].size,
+				"name": String(room.get("name", "")) if i == 0 else ""})
+	level.rooms = kept
+
+
+## Removes a drawn room (by its index in level.rooms). Its screens go back to
+## automatic rooms, if anything's in them.
+func delete_room(index: int) -> bool:
+	if index < 0 or index >= level.rooms.size():
+		return false
+	var opened := _open()
+	_touch_all()
+	level.rooms.remove_at(index)
+	_close(opened)
+	return true
+
+
+## Splits a room (one of compute_rooms()) in two, the second part starting at
+## screen `at`. An automatic room becomes two drawn ones.
+func split_room(room: Dictionary, at: Vector2i) -> bool:
+	if room.is_empty() or room["kind"] == "boss":
+		return false
+	var r := EditorLevel.room_rect(room)
+	if not r.has_point(at) or at == r.position:
+		return false
+	var first: Rect2i
+	var second: Rect2i
+	if r.size.y == 1:
+		first = Rect2i(r.position, Vector2i(at.x - r.position.x, 1))
+		second = Rect2i(Vector2i(at.x, r.position.y), Vector2i(r.end.x - at.x, 1))
 	else:
-		level.room_breaks[screen] = true
-	_close(opened)
-
-
-## Marks screens x, top..bottom as one vertical room. Shafts it overlaps are
-## replaced.
-func add_shaft(x: int, top: int, bottom: int) -> void:
+		first = Rect2i(r.position, Vector2i(1, at.y - r.position.y))
+		second = Rect2i(Vector2i(r.position.x, at.y), Vector2i(1, r.end.y - at.y))
 	var opened := _open()
 	_touch_all()
-	var t := mini(top, bottom)
-	var b := maxi(top, bottom)
-	level.shafts = level.shafts.filter(func(s: Vector3i) -> bool: return s.x != x or s.z < t or s.y > b)
-	level.shafts.append(Vector3i(x, t, b))
+	var keep_name := ""
+	if room["kind"] == "drawn":
+		keep_name = String(level.rooms[room["index"]].get("name", ""))
+		level.rooms.remove_at(room["index"])
+	_cut_rooms(r)
+	level.rooms.append({"cell": first.position, "screens": first.size, "name": keep_name})
+	level.rooms.append({"cell": second.position, "screens": second.size, "name": ""})
 	_close(opened)
+	return true
 
 
-func remove_shaft_at(screen: Vector2i) -> bool:
-	for s in level.shafts:
-		if s.x == screen.x and screen.y >= s.y and screen.y <= s.z:
-			var opened := _open()
-			_touch_all()
-			level.shafts.erase(s)
-			_close(opened)
-			return true
-	return false
+## Whether two rooms (from compute_rooms()) can be joined into one: side by
+## side on one line, neither a boss room.
+static func can_merge(a: Dictionary, b: Dictionary) -> bool:
+	if a.is_empty() or b.is_empty() or a["kind"] == "boss" or b["kind"] == "boss":
+		return false
+	var ra := EditorLevel.room_rect(a)
+	var rb := EditorLevel.room_rect(b)
+	if ra == rb or ra.intersects(rb):
+		return false
+	var u := ra.merge(rb)
+	return EditorLevel.is_line(u) and u.get_area() == ra.get_area() + rb.get_area()
+
+
+## Joins two rooms into one drawn room.
+func merge_rooms(a: Dictionary, b: Dictionary) -> bool:
+	if not can_merge(a, b):
+		return false
+	var u := EditorLevel.room_rect(a).merge(EditorLevel.room_rect(b))
+	var keep_name := ""
+	var drop: Array[int] = []
+	for room in [a, b]:
+		if room["kind"] == "drawn":
+			drop.append(room["index"])
+			if keep_name == "":
+				keep_name = String(level.rooms[room["index"]].get("name", ""))
+	drop.sort()
+	var opened := _open()
+	_touch_all()
+	for i in range(drop.size() - 1, -1, -1):
+		level.rooms.remove_at(drop[i])
+	_cut_rooms(u)
+	level.rooms.append({"cell": u.position, "screens": u.size, "name": keep_name})
+	_close(opened)
+	return true
+
+
+## Keeps an automatic room as a drawn one, so it stays as it is whatever is
+## painted round it.
+func keep_room(room: Dictionary) -> bool:
+	if room.is_empty() or room["kind"] != "auto":
+		return false
+	var opened := _open()
+	_touch_all()
+	level.rooms.append({"cell": room["cell"], "screens": room["screens"], "name": ""})
+	_close(opened)
+	return true
+
+
+## Splits a room into one-screen rooms.
+func split_room_into_screens(room: Dictionary) -> bool:
+	if room.is_empty() or room["kind"] == "boss" or room["screens"] == Vector2i.ONE:
+		return false
+	var r := EditorLevel.room_rect(room)
+	var opened := _open()
+	_touch_all()
+	if room["kind"] == "drawn":
+		level.rooms.remove_at(room["index"])
+	_cut_rooms(r)
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			level.rooms.append({"cell": Vector2i(x, y), "screens": Vector2i.ONE, "name": ""})
+	_close(opened)
+	return true
+
+
+## Names a drawn room ("" to name it automatically).
+func set_room_name(index: int, room_name: String) -> void:
+	if index < 0 or index >= level.rooms.size():
+		return
+	var opened := _open()
+	_touch_all()
+	level.rooms[index]["name"] = room_name.strip_edges().replace(" ", "")
+	_close(opened)
 
 
 ## Swaps in another level wholesale (new, open). Not undoable: history clears.

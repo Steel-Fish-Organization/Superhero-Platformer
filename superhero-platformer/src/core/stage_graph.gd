@@ -32,8 +32,14 @@ func display_name(id: StringName) -> String:
 	return String(entry(id).get("name", String(id).to_upper()))
 
 
+## id -> a scene path to load instead of res://levels/<id>.tscn. Not saved: the
+## level editor's Play in run sets it on a copy of the graph, so the run plays
+## the level as it is in the editor, unexported.
+var scene_overrides := {}
+
+
 func scene_path(id: StringName) -> String:
-	return SCENE_TEMPLATE % id
+	return String(scene_overrides.get(id, SCENE_TEMPLATE % id))
 
 
 ## The stage that follows `id` for an outcome code of "H", "N" or "D". Empty when

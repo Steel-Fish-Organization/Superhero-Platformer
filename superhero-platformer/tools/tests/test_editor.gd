@@ -52,6 +52,7 @@ func step(f: int) -> bool:
 			_rooms()
 			_compiler()
 			_boss_room()
+			_route()
 			_sample()
 		3:
 			_start_play()
@@ -76,12 +77,14 @@ func _data() -> void:
 	level.water[Vector2i(5, 5)] = true
 	level.currents[Vector2i(6, 5)] = "up"
 	level.add_object("walker", Vector2i(20, 23), {"carries": "health_large"})
-	level.room_breaks[Vector2i(1, 0)] = true
-	level.shafts.append(Vector3i(1, 0, 0))
+	level.rooms.append({"cell": Vector2i(1, 0), "screens": Vector2i.ONE, "name": "RoomQ"})
+	level.stage = {"graph": "prototype", "name": "TEST"}
 	var text := JSON.stringify(level.to_dict())
 	var back := EditorLevel.new()
 	var problem := back.from_dict(JSON.parse_string(text))
 	check("a level survives JSON", problem == "" and JSON.stringify(back.to_dict()) == text, problem)
+	check("the file is JSON, a cell a line", JSON.parse_string(level.to_json()) is Dictionary
+		and level.to_json().count("\n") < level.tiles.size() + 40)
 	check("the file says its version", level.to_dict()["version"] == EditorLevel.VERSION)
 	check("tiles are saved as [col, row] by \"x,y\"", level.to_dict()["tiles"]["3,24"] == [1, 0])
 	check("a plain hazard is saved as its look", level.to_dict()["hazards"]["10,23"] == "spikes")
@@ -189,21 +192,101 @@ func _rooms() -> void:
 	for s in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)]:
 		level.tiles[s * EditorLevel.SCREEN + Vector2i(1, 1)] = Vector2i(0, 0)
 	var rooms := level.compute_rooms()
-	check("auto rooms: each row of screens is a room", rooms.size() == 2
-		and rooms[0]["cell"] == Vector2i(0, 1) and rooms[0]["screens"] == Vector2i(3, 1)
+	check("auto rooms: each row of used screens is a room", rooms.size() == 2
+		and rooms[0]["cell"] == Vector2i(0, 1) and rooms[0]["screens"] == Vector2i(3, 1) and rooms[0]["kind"] == "auto"
 		and rooms[1]["cell"] == Vector2i(2, 0) and rooms[1]["screens"] == Vector2i(3, 1), str(rooms))
-	level.room_breaks[Vector2i(1, 1)] = true
-	check("a room break splits one", level.compute_rooms().size() == 3)
-	level.room_breaks.clear()
-	level.shafts.append(Vector3i(2, 0, 1))
+	var doc := EditorDocument.new(level)
+	# Drawing: a room across two screens replaces that part of the automatic row.
+	var drawn := doc.draw_room(Rect2i(0, 1, 2, 1))
 	rooms = level.compute_rooms()
-	var shaft := rooms.filter(func(r: Dictionary) -> bool: return r["kind"] == "shaft")
-	check("a shaft is a vertical room", shaft.size() == 1 and shaft[0]["screens"] == Vector2i(1, 2) and rooms.size() == 3, str(rooms))
+	check("a drawn room snaps to the screens it covers", drawn["rect"] == Rect2i(0, 1, 2, 1) and level.rooms.size() == 1)
+	check("and the rest of the row stays automatic", rooms.size() == 3
+		and EditorLevel.room_of_screen(rooms, Vector2i(0, 1))["kind"] == "drawn"
+		and EditorLevel.room_of_screen(rooms, Vector2i(0, 1))["screens"] == Vector2i(2, 1)
+		and EditorLevel.room_of_screen(rooms, Vector2i(2, 1))["kind"] == "auto"
+		and EditorLevel.room_of_screen(rooms, Vector2i(2, 1))["screens"] == Vector2i(1, 1), str(rooms))
+	check("a drawn room is one undo step", doc.undo() and level.rooms.is_empty() and doc.redo() and level.rooms.size() == 1)
+	# A room over empty screens: draw first, fill later.
+	var empty := EditorLevel.new()
+	empty.size = Vector2i(3, 1)
+	var edoc := EditorDocument.new(empty)
+	edoc.draw_room(Rect2i(1, 0, 1, 1))
+	check("a room can be drawn over an empty screen", empty.compute_rooms().size() == 1
+		and empty.compute_rooms()[0]["cell"] == Vector2i(1, 0) and empty.compute_rooms()[0]["kind"] == "drawn")
+	# One way only: a drag that goes both ways keeps its longer way.
+	drawn = doc.draw_room(Rect2i(3, 0, 2, 2))
+	check("a room is one screen tall or one wide", drawn["rect"] == Rect2i(3, 0, 2, 1), str(drawn))
+	# Drawing across another drawn room cuts it back.
+	doc.draw_room(Rect2i(1, 0, 1, 2))
+	var left := EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(0, 1))
+	check("drawing over a drawn room trims it", left["kind"] == "drawn" and left["screens"] == Vector2i(1, 1)
+		and EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(1, 1))["screens"] == Vector2i(1, 2), str(level.rooms))
+	doc.draw_room(Rect2i(0, 0, 5, 1))
+	var long := EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(2, 0))
+	check("and through the middle of one splits it", long["screens"] == Vector2i(5, 1)
+		and EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(1, 1))["screens"] == Vector2i(1, 1), str(level.rooms))
+	# Splitting and joining.
+	var whole := EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(0, 0))
+	check("a room splits at a screen", doc.split_room(whole, Vector2i(2, 0))
+		and EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(0, 0))["screens"] == Vector2i(2, 1)
+		and EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(2, 0))["screens"] == Vector2i(3, 1))
+	var a := EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(0, 0))
+	var b := EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(2, 0))
+	var below := EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(0, 1))
+	check("rooms side by side join; a row and a column don't", EditorDocument.can_merge(a, b)
+		and not EditorDocument.can_merge(a, below) and doc.merge_rooms(a, b)
+		and EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(4, 0))["screens"] == Vector2i(5, 1))
+	var auto_level := EditorLevel.new()
+	auto_level.size = Vector2i(3, 1)
+	for x in 3:
+		auto_level.tiles[Vector2i(x * 54 + 1, 1)] = Vector2i(0, 0)
+	var adoc := EditorDocument.new(auto_level)
+	check("splitting an automatic room makes two drawn ones", adoc.split_room(auto_level.compute_rooms()[0], Vector2i(1, 0))
+		and auto_level.rooms.size() == 2 and auto_level.compute_rooms().all(func(r: Dictionary) -> bool: return r["kind"] == "drawn"))
+	check("a room splits into single screens", adoc.split_room_into_screens(EditorLevel.room_of_screen(auto_level.compute_rooms(), Vector2i(2, 0)))
+		and auto_level.compute_rooms().size() == 3)
+	var idx := level.drawn_room_index(Vector2i(0, 1))
+	check("deleting a drawn room hands its screen back to an automatic room", doc.delete_room(idx)
+		and EditorLevel.room_of_screen(level.compute_rooms(), Vector2i(0, 1))["kind"] == "auto")
+	# Past the edge: the level grows to fit, and everything shifts with it.
+	var grow := EditorLevel.new()
+	grow.size = Vector2i(2, 1)
+	var gdoc := EditorDocument.new(grow)
+	gdoc.place("start", Vector2i(3, 20))
+	gdoc.draw_room(Rect2i(0, 0, 2, 1))
+	var grew := gdoc.draw_room(Rect2i(-1, 0, 2, 1))
+	check("a room drawn past the left edge grows the level", grow.size == Vector2i(3, 1) and grew["grew"] == {"left": 1}
+		and grew["rect"] == Rect2i(0, 0, 2, 1), str(grew))
+	check("and shifts what was there", grow.start_object()["cell"] == Vector2i(57, 20)
+		and EditorLevel.room_of_screen(grow.compute_rooms(), Vector2i(2, 0))["screens"] == Vector2i(1, 1), str(grow.rooms))
+	grew = gdoc.draw_room(Rect2i(2, 0, 1, 3))
+	check("and past the bottom too", grow.size == Vector2i(3, 3) and grew["rect"] == Rect2i(2, 0, 1, 3))
+	var big := EditorLevel.new()
+	big.size = Vector2i(23, 1)
+	grew = EditorDocument.new(big).draw_room(Rect2i(20, 0, 6, 1))
+	check("but no further than 24 screens", big.size.x == EditorLevel.MAX_SCREENS.x and grew["rect"] == Rect2i(20, 0, 4, 1), str(grew))
+	# Bosses and names.
 	level.add_object("bulwark", Vector2i(4 * 54 + 20, 20))
 	rooms = level.compute_rooms()
 	var boss := rooms.filter(func(r: Dictionary) -> bool: return r["kind"] == "boss")
-	check("a boss's screen is a room of its own", boss.size() == 1 and boss[0]["cell"] == Vector2i(4, 0) and rooms.size() == 4, str(rooms))
-	check("rooms are named left to right", rooms[0]["name"] == "RoomA" and rooms[0]["cell"] == Vector2i(0, 1))
+	check("a boss's screen is a room of its own, cut out of a drawn room", boss.size() == 1 and boss[0]["cell"] == Vector2i(4, 0)
+		and EditorLevel.room_of_screen(rooms, Vector2i(3, 0))["screens"] == Vector2i(4, 1), str(rooms))
+	check("rooms are named left to right", rooms[0]["name"] == "RoomA" and rooms[0]["cell"] == Vector2i(0, 0))
+	level.rooms[level.drawn_room_index(Vector2i(0, 0))]["name"] = "RoomZ"
+	rooms = level.compute_rooms()
+	check("a named room keeps its name; the rest skip it", EditorLevel.room_of_screen(rooms, Vector2i(0, 0))["name"] == "RoomZ"
+		and rooms.any(func(r: Dictionary) -> bool: return r["name"] == "RoomA"))
+	# Version 1 files: breaks and shafts become drawn rooms, the same rooms.
+	var v1 := {"version": 1, "name": "old", "size": [5, 2], "tiles": {},
+		"rooms": {"mode": "auto", "breaks": ["1,1"], "shafts": [[2, 0, 1]]}}
+	for s in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)]:
+		v1["tiles"]["%d,%d" % [s.x * 54 + 1, s.y * 30 + 1]] = [0, 0]
+	var old := EditorLevel.new()
+	check("a version 1 file still opens", old.from_dict(v1) == "")
+	var shapes := old.compute_rooms().map(func(r: Dictionary) -> String: return "%s %s" % [r["cell"], r["screens"]])
+	check("with its breaks and shafts as drawn rooms", shapes == ["(0, 1) (1, 1)", "(1, 1) (1, 1)", "(2, 0) (1, 2)", "(3, 0) (2, 1)"]
+		and old.rooms.size() == 4, str(shapes))
+	check("and saves as version 2", old.to_dict()["version"] == 2 and old.to_dict()["rooms"] is Array)
 
 
 func _compiler() -> void:
@@ -330,6 +413,70 @@ func _boss_room() -> void:
 	check("other things in the room stay in the level", root.has_node(^"Hook1"))
 	var rooms: Node = root.get_node(^"Rooms")
 	check("the boss room is its own room", rooms.get_child_count() == 2)
+	root.free()
+
+
+## The Stage panel's insides: placing a stage on a route, the checks that
+## stop a broken one being written, the way a run arrives, and the outro.
+func _route() -> void:
+	var graph := EditorRoute.load_graph("prototype")
+	check("the prototype route loads", graph != null and graph.has_stage(&"foundry"))
+	var s := {"name": "MY STAGE", "from": [["transit", "N"]], "next": {"H": "power_plant", "N": "power_plant", "D": "power_plant"}, "first": false}
+	var placed := EditorRoute.apply(graph.stages, graph.first_stage, &"my_stage", s)
+	var stages: Dictionary = placed["stages"]
+	check("placing a stage adds its entry and points the way in at it", stages.has(&"my_stage")
+		and stages[&"transit"]["N"] == &"my_stage" and stages[&"my_stage"]["D"] == &"power_plant"
+		and stages[&"my_stage"]["name"] == "MY STAGE" and stages.size() == graph.stages.size() + 1)
+	check("and keeps every other entry", stages[&"foundry"] == graph.stages[&"foundry"] and stages[&"transit"]["H"] == &"power_plant")
+	var problems := EditorRoute.check(stages, placed["first"], &"my_stage")
+	check("a sound route has nothing wrong", problems.is_empty(), str(problems))
+	var lonely := EditorRoute.apply(graph.stages, graph.first_stage, &"my_stage", {"name": "X", "from": [], "next": {}})
+	problems = EditorRoute.check(lonely["stages"], lonely["first"], &"my_stage")
+	check("a stage nothing leads to is a warning", problems.size() == 1 and problems[0]["level"] == "warning", str(problems))
+	var broken := EditorRoute.apply(graph.stages, graph.first_stage, &"my_stage", {"name": "X", "from": [["foundry", "H"]], "next": {"H": "nowhere"}})
+	problems = EditorRoute.check(broken["stages"], broken["first"], &"my_stage")
+	check("a link to a stage that isn't there is an error", problems.any(func(p: Dictionary) -> bool: return p["level"] == "error"), str(problems))
+	problems = EditorRoute.check(stages, placed["first"], &"other_stage")
+	check("so is a stage with no scene", problems.any(func(p: Dictionary) -> bool: return p["level"] == "error" and String(p["text"]).contains("my_stage")), str(problems))
+	# A level already on the route reads its place from the graph.
+	var pp := EditorLevel.new()
+	pp.id = "power_plant"
+	var ps := EditorRoute.settings_for(pp)
+	check("a stage's settings come from the graph", ps["name"] == "POWER PLANT" and (ps["from"] as Array).size() == 9
+		and ps["next"]["H"] == "" and ps["first"] == false, str(ps))
+	(ps["from"] as Array).remove_at(0)
+	var cut := EditorRoute.apply(graph.stages, graph.first_stage, &"power_plant", ps)
+	check("a way in taken off the list ends the run there", (cut["cut"] as Array).size() == 1
+		and cut["stages"][StringName(cut["cut"][0][0])][cut["cut"][0][1]] == &"")
+	# How a run arrives.
+	var way := EditorRoute.path_to(graph.stages, graph.first_stage, &"power_plant", "D")
+	check("a run can arrive on any path through the route", way.get("stages") == [&"foundry", &"rooftops"] and way.get("history") == ["H", "D"], str(way))
+	check("the first stage is arrived at with nothing behind it", EditorRoute.path_to(graph.stages, graph.first_stage, &"foundry", "H") == {"stages": [], "history": []})
+	check("and there's no way in on a path nothing leads in by", EditorRoute.path_to(stages, graph.first_stage, &"my_stage", "H").is_empty())
+	check("outros are the cutscenes made as outros", EditorRoute.outro_options().any(func(o: Array) -> bool: return o[0] == "res://src/cutscenes/greybox_outro.tscn")
+		and not EditorRoute.outro_options().any(func(o: Array) -> bool: return String(o[0]).ends_with("ending.tscn")))
+	check("ids are checked", EditorRoute.id_problem("my_stage") == "" and EditorRoute.id_problem("My Stage") != "" and EditorRoute.id_problem("") != "")
+	# Writing it: a copy of the graph, so the real one isn't touched.
+	DirAccess.make_dir_recursive_absolute("user://test_editor")
+	var copy := "user://test_editor/prototype_graph.tres"
+	ResourceSaver.save(graph, copy)
+	EditorRoute.graph_override = {"prototype": copy}
+	var level := sample()
+	level.id = "my_stage"
+	var every_scene := func(_id: StringName) -> bool: return true
+	var errors := EditorRoute.save(level, s, every_scene)
+	var written := EditorRoute.load_graph("prototype")
+	check("saving writes the graph with the stage on it", errors.is_empty() and written.has_stage(&"my_stage")
+		and written.next_stage(&"transit", "N") == &"my_stage" and written.stages.size() == graph.stages.size() + 1, str(errors))
+	var before := FileAccess.get_file_as_string(copy)
+	errors = EditorRoute.save(level, {"name": "X", "from": [], "next": {"H": "nowhere"}}, every_scene)
+	check("and refuses to leave it broken", not errors.is_empty() and FileAccess.get_file_as_string(copy) == before)
+	check("the real graph is untouched", EditorRoute.GRAPHS["prototype"] != copy and not load(EditorRoute.GRAPHS["prototype"]).has_stage(&"my_stage"))
+	EditorRoute.graph_override = {}
+	# The outro goes on the stage's goals.
+	level.stage = {"outro": "res://src/cutscenes/greybox_outro.tscn"}
+	var root := LevelCompiler.new().compile(level)
+	check("the stage's outro plays after its goal", root.get_node(^"Goal1").outro == "res://src/cutscenes/greybox_outro.tscn")
 	root.free()
 
 

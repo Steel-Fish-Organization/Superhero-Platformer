@@ -2,15 +2,19 @@ extends GameTest
 ## The level editor's screen, driven with real input through the GUI (mouse
 ## clicks and drags, keys): picking from the palette, painting, undo and redo,
 ## placing an enemy and putting an item in it, the inspector, the rectangle
-## tool, help, the window's scale, playing and coming back (by key, by the pause
+## tool, rooms (drawing them by dragging, the + tabs, split, join, delete),
+## help, the window's scale, playing and coming back (by key, by the pause
 ## menu's BACK TO EDITOR, from here), the save left alone, the file browser
 ## (save as, open, rename, delete) and the unsaved-changes prompt, export, the
-## title screen's LEVEL EDITOR, and leaving for the title.
+## stage panel (a way in, where it leads, Export & add to route, the replace
+## warning, a broken route refused), importing a stage, the title screen's LEVEL EDITOR, and leaving for the title.
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_editor_ui.gd
 
 const LEVELS_DIR := "user://test_editor_levels"
 const EXPORT_ID := "_test_editor_ui_export"
+const ROUTE_ID := "zz_test_ui_route"
+const ROUTE_COPY := "user://test_editor_ui/prototype_graph.tres"
 
 var editor: LevelEditor
 var state: Node
@@ -18,6 +22,8 @@ var _before := {}
 var _scale_before := {}
 var _waiting := ""
 var _wait_until := 0
+var _rooms_before := ""
+var _route_written := ""
 
 
 func _initialize() -> void:
@@ -94,6 +100,20 @@ func key(code: Key, mods := {}) -> void:
 ## Where a level cell is on screen.
 func cell_point(cell: Vector2i) -> Vector2:
 	return editor.canvas.get_global_rect().position + editor.canvas.world_to_local(Vector2(cell * 8) + Vector2(4, 4))
+
+
+## A level point on screen.
+func world_point(world: Vector2) -> Vector2:
+	return editor.canvas.get_global_rect().position + editor.canvas.world_to_local(world)
+
+
+## A left-button drag, in steps.
+func drag(from: Vector2, to: Vector2) -> void:
+	move_to(from)
+	click_at(from, MOUSE_BUTTON_LEFT, true)
+	for i in range(1, 9):
+		move_to(from.lerp(to, i / 8.0), MOUSE_BUTTON_MASK_LEFT)
+	click_at(to, MOUSE_BUTTON_LEFT, false)
 
 
 func find(path: String) -> Node:
@@ -214,6 +234,68 @@ func step(f: int) -> bool:
 			check("and doesn't grant every upgrade (GameState's debug F1)", state.unlocked.is_empty())
 			key(KEY_F1)
 			check("and hides them", not find("HelpOverlay").visible)
+		12:
+			# ---- rooms -------------------------------------------------------------
+			_rooms_before = JSON.stringify(editor.doc.level.to_dict())
+			editor.canvas.zoom = 0.25
+			editor.canvas.look_at_point(Vector2(1.5 * 432, 120))
+			key(KEY_M)
+			check("M is the rooms tool, with its hint in the status bar", editor.tool == "rooms"
+				and (find("Status") as Label).text.contains("drag across screens"), (find("Status") as Label).text)
+			check("every screen is in an automatic room to start with", editor.doc.level.rooms.is_empty()
+				and editor.canvas.rooms().size() == 1 and editor.canvas.rooms()[0]["kind"] == "auto")
+			# What the user tried: a drag inside one screen.
+			drag(world_point(Vector2(40, 40)), world_point(Vector2(300, 180)))
+			var rooms := editor.canvas.rooms()
+			check("a drag inside a screen makes a one-screen room", editor.doc.level.rooms.size() == 1
+				and EditorLevel.room_of_screen(rooms, Vector2i(0, 0))["kind"] == "drawn"
+				and EditorLevel.room_of_screen(rooms, Vector2i(0, 0))["screens"] == Vector2i.ONE
+				and EditorLevel.room_of_screen(rooms, Vector2i(1, 0))["kind"] == "auto", str(rooms))
+			check("and selects it", editor.selected_room == Vector2i(0, 0))
+			# A drag across screens.
+			drag(world_point(Vector2(200, 100)), world_point(Vector2(600, 140)))
+			rooms = editor.canvas.rooms()
+			check("a drag across screens draws a room over them", editor.doc.level.rooms.size() == 1 and rooms.size() == 1
+				and rooms[0]["kind"] == "drawn" and rooms[0]["screens"] == Vector2i(2, 1), str(editor.doc.level.rooms))
+			# A drag down and a little sideways keeps to one axis, and grows the level downward.
+			drag(world_point(Vector2(560, 100)), world_point(Vector2(640, 380)))
+			rooms = editor.canvas.rooms()
+			check("a drag down past the bottom draws a column and grows the level", editor.doc.level.size == Vector2i(2, 2)
+				and EditorLevel.room_of_screen(rooms, Vector2i(1, 1))["screens"] == Vector2i(1, 2)
+				and EditorLevel.room_of_screen(rooms, Vector2i(0, 0))["screens"] == Vector2i(1, 1), str(editor.doc.level.rooms))
+		13:
+			check("the inspector shows the selected room, with Delete", find("Room_Delete") != null
+				and editor.selected_room_info().get("screens") == Vector2i(1, 2))
+			# The + tab on the right adds a column.
+			var tab: Rect2 = editor.canvas.room_handles()["right"]
+			var at := editor.canvas.get_global_rect().position + editor.canvas.world_to_local(tab.get_center())
+			move_to(at)
+			check("hovering a + tab lights it", editor.room_handle == "right")
+			click(at)
+			check("clicking the + tab adds a column of screens", editor.doc.level.size == Vector2i(3, 2))
+			# Splitting at an inner edge, then joining back.
+			var room := EditorLevel.room_of_screen(editor.canvas.rooms(), Vector2i(1, 0))
+			click(world_point(Vector2(432 * 1.5, 240)))
+			check("clicking an edge inside a room splits it", EditorLevel.room_of_screen(editor.canvas.rooms(), Vector2i(1, 0))["screens"] == Vector2i.ONE
+				and EditorLevel.room_of_screen(editor.canvas.rooms(), Vector2i(1, 1))["screens"] == Vector2i.ONE, str(room))
+			click(world_point(Vector2(432 * 1.5, 240)))
+			check("and clicking it again joins them", EditorLevel.room_of_screen(editor.canvas.rooms(), Vector2i(1, 0))["screens"] == Vector2i(1, 2))
+			# Right-click deletes.
+			click(world_point(Vector2(432 * 1.5, 300)), MOUSE_BUTTON_RIGHT)
+			check("right-clicking a room deletes it", EditorLevel.room_of_screen(editor.canvas.rooms(), Vector2i(1, 1)).is_empty()
+				and editor.doc.level.rooms.size() == 1)
+			click(world_point(Vector2(432 * 0.5, 120)))
+			key(KEY_DELETE)
+			check("Delete deletes the selected room", editor.doc.level.rooms.is_empty())
+			# Back to the level as it was, a step at a time.
+			for i in 20:
+				if JSON.stringify(editor.doc.level.to_dict()) == _rooms_before:
+					break
+				key(KEY_Z, {"ctrl": true})
+			check("undo takes every room edit back", JSON.stringify(editor.doc.level.to_dict()) == _rooms_before)
+			key(KEY_B)
+			editor.canvas.zoom = 2.0
+			editor.canvas.look_at_point(Vector2(30 * 8, 20 * 8))
 		14:
 			# ---- play ------------------------------------------------------------
 			state.lives = 2
@@ -321,6 +403,96 @@ func step(f: int) -> bool:
 			var path := LevelFiles.stage_path(EXPORT_ID)
 			check("export writes a stage scene", editor.export_stage() == OK and ResourceLoader.exists(path))
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+		39:
+			# ---- the stage panel: putting the level in the game ------------------------
+			DirAccess.make_dir_recursive_absolute("user://test_editor_ui")
+			ResourceSaver.save(EditorRoute.load_graph("prototype"), ROUTE_COPY)
+			EditorRoute.graph_override = {"prototype": ROUTE_COPY}
+			editor.doc.set_meta_value("id", ROUTE_ID)
+			editor.doc.set_meta_value("name", "Route Test")
+			click_control(find("StagePanel"))
+			check("Stage opens the stage panel, with the route drawn", editor.dialog_open() and find("RouteDiagram") != null
+				and find("StageId") != null and (find("StageId") as LineEdit).text == ROUTE_ID)
+			check("a new stage says so", (find("StageIdStatus") as Label).text.begins_with("A new stage"))
+			check("its buttons have tooltips", dialog_button("Export_&_add_to_route").tooltip_text != ""
+				and dialog_button("Play_in_run").tooltip_text != "" and find("StageAddFrom").tooltip_text != "")
+		40:
+			click_control(find("StageAddFrom"))
+		41:
+			var pick := find("StageFromStage0") as OptionButton
+			check("adding a way in offers the route's stages", pick != null and pick.item_count >= 5)
+			for i in pick.item_count:
+				if pick.get_item_text(i).contains("(transit)"):
+					pick.select(i)
+					pick.item_selected.emit(i)
+			for code in ["H", "N", "D"]:
+				var next := find("StageNext_" + code) as OptionButton
+				for i in next.item_count:
+					if next.get_item_text(i).contains("(power_plant)"):
+						next.select(i)
+						next.item_selected.emit(i)
+			check("the settings go into the level", editor.doc.level.stage.get("from") == [["transit", "N"]]
+				and editor.doc.level.stage["next"]["D"] == "power_plant", str(editor.doc.level.stage))
+			check("and the route with it in has nothing wrong", editor.stage_preview()["problems"].is_empty(), str(editor.stage_preview()["problems"]))
+			click_control(dialog_button("Export_&_add_to_route"))
+			var written := EditorRoute.load_graph("prototype")
+			check("Export & add to route writes the scene", ResourceLoader.exists(LevelFiles.stage_path(ROUTE_ID)))
+			check("and puts it on the route", written.has_stage(StringName(ROUTE_ID)) and written.next_stage(&"transit", "N") == StringName(ROUTE_ID)
+				and written.next_stage(StringName(ROUTE_ID), "H") == &"power_plant" and written.display_name(StringName(ROUTE_ID)) == "ROUTE TEST")
+			check("keeping every other stage", written.stages.size() == 6 and written.next_stage(&"foundry", "D") == &"undercity")
+			check("and the panel shows it's there", editor.dialog_open() and (find("StageIdStatus") as Label).text.begins_with("On this route"))
+		42:
+			# A stage that's already on the route, put there by another level: ask
+			# first. (The test stage, never a real one: answering wrong would write it.)
+			editor.close_dialog(false)
+			var other := editor.doc.level.stage.duplicate(true)
+			other.erase("placed")
+			editor.doc.set_stage(other)
+			editor.open_stage_panel()
+		43:
+			check("an id already on the route warns it'll be replaced", (find("StageIdStatus") as Label).text.begins_with("Already on this route"))
+			_route_written = FileAccess.get_file_as_string(ROUTE_COPY)
+			click_control(dialog_button("Export_&_add_to_route"))
+			check("and exporting asks before replacing it", editor.dialog_open() and dialog_button("Replace") != null)
+			click_control(dialog_button("Cancel"))
+			check("cancel replaces nothing", FileAccess.get_file_as_string(ROUTE_COPY) == _route_written
+				and editor.dialog_open() and find("RouteDiagram") != null)
+		44:
+			# A route that would be left broken isn't written.
+			editor.close_dialog(false)
+			editor.doc.set_meta_value("id", ROUTE_ID + "_b")
+			editor.open_stage_panel()
+			editor._stage_edit["next"]["H"] = "nowhere"
+			var before := FileAccess.get_file_as_string(ROUTE_COPY)
+			var stopped := editor.export_and_add_to_route()
+			check("a broken route is refused, and nothing written", not stopped.is_empty()
+				and FileAccess.get_file_as_string(ROUTE_COPY) == before and not ResourceLoader.exists(LevelFiles.stage_path(ROUTE_ID + "_b")))
+			editor.close_dialog(false)
+			check("the real route is untouched", not load(EditorRoute.GRAPHS["prototype"]).has_stage(StringName(ROUTE_ID)))
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(LevelFiles.stage_path(ROUTE_ID)))
+			EditorRoute.graph_override = {}
+		45:
+			# ---- importing a stage ------------------------------------------------
+			editor.doc.dirty = false
+			editor._on_file_menu(7)
+		46:
+			var list := find("StageList") as ItemList
+			var at := -1
+			for i in list.item_count:
+				if list.get_item_text(i).begins_with("res://levels/foundry.tscn"):
+					at = i
+			check("File > Import stage lists the stage scenes", editor.dialog_open() and at >= 0 and list.item_count >= 5)
+			list.select(at)
+			click_control(dialog_button("Import"))
+			var level := editor.doc.level
+			check("importing opens the stage as an editor level", level.id == "foundry" and level.tiles.size() > 1000
+				and level.rooms.size() == 4 and level.rooms[0]["name"] == "RoomA" and editor.file_path == "" and editor.doc.dirty)
+			check("keeping its things' names, its boss and its route", level.objects.any(func(o: Dictionary) -> bool: return o["props"].get("node_name", "") == "Walker1")
+				and not level.objects_of("hive_guard").is_empty() and level.stage.get("next", {}).get("N") == "transit")
+			check("and says how it went", editor.dialog_open() and find("ImportReport") != null)
+			editor.close_dialog(false)
+			editor.doc.dirty = false
+		47:
 			# ---- the title screen ------------------------------------------------------
 			var title: Node = load("res://src/ui/title_screen.tscn").instantiate()
 			title.rebuild()

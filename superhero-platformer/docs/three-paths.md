@@ -300,6 +300,12 @@ Levels never reference each other. A level knows its own `stage_id` and nothing
 about what comes next — the graph owns that. This is what lets the team build
 levels in parallel, and what lets the graph be rearranged without touching them.
 
+The level editor builds to this contract, and its **Stage** panel edits the
+graph for you: where the stage sits, which outcomes lead in, where each of its
+own leads, its outro, then Export & add to route, and Play in run to try it
+between its neighbours. `tools/tests/test_stages.gd` checks every stage on both
+graphs keeps the contract. See [level-editor.md](level-editor.md#putting-a-level-in-the-game).
+
 ## 9. Still open
 
 - **How many civilians per stage?** Three prototypes fine; five or six is better

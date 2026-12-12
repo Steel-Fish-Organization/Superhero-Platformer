@@ -1,4 +1,14 @@
 extends SceneTree
+## RETIRED. This stage now lives in levels/editor/power_plant.json: open it in the
+## level editor, and export it from there (Stage > Export & add to route, or
+## tools/export_editor_levels.gd). Running this generator would overwrite
+## levels/power_plant.tscn with the old layout and lose the editor's work, so it
+## refuses to run unless you ask for it:
+##
+##     godot --headless --path . --script tools/gen_power_plant.gd -- --force
+##
+## Kept as the record of how the stage was first built.
+##
 ## Builds levels/power_plant.tscn, the second stage: POWER PLANT.
 ##
 ##     godot --headless --path . --script tools/gen_power_plant.gd
@@ -36,6 +46,10 @@ var b: LevelBuilder
 
 
 func _initialize() -> void:
+	if not "--force" in OS.get_cmdline_user_args():
+		printerr("tools/gen_power_plant.gd is retired: the stage lives in levels/editor/power_plant.json now. Use the level editor, or add -- --force to overwrite levels/power_plant.tscn anyway.")
+		quit(1)
+		return
 	b = LevelBuilder.new("PowerPlant", &"power_plant", "res://assets/8Bit-Sounds/Songs/Helpless ( underground level ).mp3")
 	b.room("RoomA", Vector2i(0, 0), Vector2i(2, 1))
 	b.room("RoomB", Vector2i(2, 0), Vector2i(1, 2))

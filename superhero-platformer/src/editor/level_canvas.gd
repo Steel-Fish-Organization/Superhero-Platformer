@@ -17,7 +17,8 @@ const ZOOMS: Array[float] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0]
 const GRID := Color(1, 1, 1, 0.07)
 const SCREEN_LINE := Color(0.35, 0.8, 1.0, 0.55)
 const BOUNDS := Color(1.0, 1.0, 1.0, 0.7)
-const ROOM_COLOURS := {"auto": Color(0.45, 0.95, 0.55), "shaft": Color(1.0, 0.65, 0.25), "boss": Color(1.0, 0.4, 0.4)}
+## Drawn rooms solid green, automatic ones dashed blue-grey, boss rooms red.
+const ROOM_COLOURS := {"drawn": Color(0.45, 0.95, 0.55), "auto": Color(0.62, 0.72, 0.9), "boss": Color(1.0, 0.4, 0.4)}
 
 var doc: EditorDocument
 ## The editor, read for what to show: hover_cell, tool, brush, selection...
@@ -348,30 +349,20 @@ func _draw_guides(ci: Node2D) -> void:
 	ci.draw_rect(full, BOUNDS, false, -1.0)
 	var tool: String = editor.get(&"tool") if editor else ""
 	# Rooms.
-	if show_rooms or tool == "rooms":
+	if tool == "rooms":
+		_draw_rooms_tool(ci, px)
+	elif show_rooms:
 		for room in _rooms_cache:
 			var colour: Color = ROOM_COLOURS.get(room["kind"], Color.WHITE)
 			var rect := Rect2(Vector2(room["cell"] * EditorLevel.SCREEN * T), Vector2(room["screens"] * EditorLevel.SCREEN * T))
-			ci.draw_rect(rect.grow(-2.0 * px), colour, false, 2.0 * px)
-			var label: String = room["name"] + ("  (boss)" if room["kind"] == "boss" else "  (shaft)" if room["kind"] == "shaft" else "")
+			if room["kind"] == "auto":
+				_dashed_rect(ci, rect.grow(-2.0 * px), colour, 2.0 * px)
+			else:
+				ci.draw_rect(rect.grow(-2.0 * px), colour, false, 2.0 * px)
+			var label: String = room["name"] + ("  (boss)" if room["kind"] == "boss" else "  (auto)" if room["kind"] == "auto" else "")
 			_screen_text(ci, rect.position + Vector2(6, 6) * px, label, colour)
-		for s: Vector2i in level.room_breaks:
-			var x := s.x * EditorLevel.SCREEN.x * T
-			var y0 := s.y * EditorLevel.SCREEN.y * T
-			ci.draw_dashed_line(Vector2(x, y0), Vector2(x, y0 + EditorLevel.SCREEN.y * T), Color(1.0, 0.35, 0.35), 3.0 * px, 8.0 * px)
 	if editor == null:
 		return
-	# The room tool's preview.
-	if tool == "rooms":
-		var preview: Variant = editor.get(&"room_preview")
-		if preview is Rect2:
-			ci.draw_rect(preview, Color(1.0, 0.65, 0.25, 0.15), true)
-			ci.draw_rect(preview, Color(1.0, 0.65, 0.25), false, 2.0 * px)
-		var edge: Variant = editor.get(&"room_edge")
-		if edge is Vector2i:
-			var x: int = edge.x * EditorLevel.SCREEN.x * T
-			var y0: int = edge.y * EditorLevel.SCREEN.y * T
-			ci.draw_line(Vector2(x, y0), Vector2(x, y0 + EditorLevel.SCREEN.y * T), Color(1, 1, 1, 0.8), 3.0 * px)
 	# Selection.
 	var sel: Dictionary = doc.level.object_by_uid(editor.get(&"selected_uid"))
 	if not sel.is_empty():
@@ -410,11 +401,146 @@ func _draw_guides(ci: Node2D) -> void:
 
 
 ## Text that stays the same size on screen whatever the zoom.
-func _screen_text(ci: Node2D, at: Vector2, text: String, colour: Color) -> void:
+func _screen_text(ci: Node2D, at: Vector2, text: String, colour: Color, font_size := 13) -> void:
 	var s := 1.0 / zoom
 	ci.draw_set_transform(at, 0.0, Vector2(s, s))
 	var font := ThemeDB.fallback_font
-	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-	ci.draw_rect(Rect2(Vector2(-3, -1), Vector2(w + 6, 18)), Color(0, 0, 0, 0.55), true)
-	ci.draw_string(font, Vector2(0, 13), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, colour)
+	var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	ci.draw_rect(Rect2(Vector2(-3, -1), Vector2(w + 6, font_size + 5)), Color(0, 0, 0, 0.55), true)
+	ci.draw_string(font, Vector2(0, font_size), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, colour)
 	ci.draw_set_transform(Vector2.ZERO)
+
+
+func _dashed_rect(ci: Node2D, r: Rect2, colour: Color, width: float) -> void:
+	var dash := 10.0 / zoom
+	var corners := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+	for i in 4:
+		ci.draw_dashed_line(corners[i], corners[(i + 1) % 4], colour, width, dash)
+
+
+# ---------------------------------------------------------------------------
+# the Rooms tool
+# ---------------------------------------------------------------------------
+const HANDLE_PX := 30.0
+const HANDLE_GAP_PX := 12.0
+const HANDLE_TIPS := {
+	"left": "Add a column of screens on the left", "right": "Add a column of screens on the right",
+	"top": "Add a row of screens on top", "bottom": "Add a row of screens at the bottom",
+}
+
+
+## The + tabs round the level, side -> Rect2 in level pixels. Each sits in the
+## middle of the part of its edge that's in view, so there's always one to hand.
+func room_handles() -> Dictionary:
+	if doc == null:
+		return {}
+	var level_px := Vector2(doc.level.size_in_tiles() * T)
+	var h := HANDLE_PX / zoom
+	var gap := HANDLE_GAP_PX / zoom
+	var view := Rect2(local_to_world(Vector2.ZERO), size / zoom)
+	var cy := clampf(view.get_center().y, h, maxf(level_px.y - h, h))
+	var cx := clampf(view.get_center().x, h, maxf(level_px.x - h, h))
+	return {
+		"left": Rect2(Vector2(-gap - h, cy - h * 0.5), Vector2(h, h)),
+		"right": Rect2(Vector2(level_px.x + gap, cy - h * 0.5), Vector2(h, h)),
+		"top": Rect2(Vector2(cx - h * 0.5, -gap - h), Vector2(h, h)),
+		"bottom": Rect2(Vector2(cx - h * 0.5, level_px.y + gap), Vector2(h, h)),
+	}
+
+
+## The + tab under a level point: "left", "right", "top", "bottom" or "".
+func handle_at(point: Vector2) -> String:
+	var handles := room_handles()
+	for side in handles:
+		if (handles[side] as Rect2).grow(2.0 / zoom).has_point(point):
+			return side
+	return ""
+
+
+func _draw_rooms_tool(ci: Node2D, px: float) -> void:
+	var level := doc.level
+	var screen := Vector2(EditorLevel.SCREEN * T)
+	# Every screen: those no room covers are faint.
+	var covered := {}
+	for room in _rooms_cache:
+		var r := EditorLevel.room_rect(room)
+		for y in range(r.position.y, r.end.y):
+			for x in range(r.position.x, r.end.x):
+				covered[Vector2i(x, y)] = true
+	for sy in level.size.y:
+		for sx in level.size.x:
+			if covered.has(Vector2i(sx, sy)):
+				continue
+			var rect := Rect2(Vector2(sx, sy) * screen, screen)
+			ci.draw_rect(rect, Color(0.0, 0.0, 0.0, 0.35), true)
+			_dashed_rect(ci, rect.grow(-3.0 * px), Color(1, 1, 1, 0.18), 1.0 * px)
+			_screen_text(ci, rect.position + Vector2(8, 8) * px, "no room", Color(1, 1, 1, 0.4), 12)
+	var selected: Dictionary = editor.call(&"selected_room_info")
+	for room in _rooms_cache:
+		var kind: String = room["kind"]
+		var colour: Color = ROOM_COLOURS.get(kind, Color.WHITE)
+		var r := EditorLevel.room_rect(room)
+		var rect := Rect2(Vector2(r.position) * screen, Vector2(r.size) * screen)
+		ci.draw_rect(rect, Color(colour, 0.06 if kind == "auto" else 0.12), true)
+		for x in range(1, r.size.x):
+			ci.draw_line(rect.position + Vector2(x * screen.x, 0), rect.position + Vector2(x * screen.x, rect.size.y), Color(colour, 0.3), 1.0 * px)
+		for y in range(1, r.size.y):
+			ci.draw_line(rect.position + Vector2(0, y * screen.y), rect.position + Vector2(rect.size.x, y * screen.y), Color(colour, 0.3), 1.0 * px)
+		if kind == "auto":
+			_dashed_rect(ci, rect.grow(-3.0 * px), colour, 2.0 * px)
+		else:
+			ci.draw_rect(rect.grow(-3.0 * px), colour, false, 3.0 * px)
+		var label := "%s   %d x %d" % [room["name"], r.size.x, r.size.y]
+		label += {"auto": "   auto", "boss": "   boss", "drawn": ""}[kind]
+		_screen_text(ci, rect.position + Vector2(10, 10) * px, label, colour, 15)
+		if not selected.is_empty() and selected["cell"] == room["cell"]:
+			ci.draw_rect(rect.grow(-7.0 * px), Color(1.0, 0.85, 0.35), false, 3.0 * px)
+	# The edge under the mouse.
+	var edge: Variant = editor.get(&"room_edge")
+	if edge is Dictionary:
+		var a: Vector2i = edge["a"]
+		var b: Vector2i = edge["b"]
+		var from: Vector2
+		var to: Vector2
+		if a.y == b.y:
+			from = Vector2(b.x * screen.x, b.y * screen.y)
+			to = from + Vector2(0, screen.y)
+		else:
+			from = Vector2(b.x * screen.x, b.y * screen.y)
+			to = from + Vector2(screen.x, 0)
+		var colour := Color(1.0, 0.45, 0.4) if edge["action"] == "split" else Color(0.45, 0.95, 0.55)
+		ci.draw_line(from, to, colour, 5.0 * px)
+		var mid := (from + to) * 0.5
+		_screen_text(ci, mid + Vector2(10, -10) * px, "click: split the room here" if edge["action"] == "split" else "click: join these rooms", colour)
+	# The room being dragged out.
+	var preview: Variant = editor.get(&"room_preview")
+	if preview is Dictionary:
+		var r: Rect2i = preview["rect"]
+		var rect := Rect2(Vector2(r.position) * screen, Vector2(r.size) * screen)
+		ci.draw_rect(rect, Color(1.0, 0.65, 0.25, 0.18), true)
+		ci.draw_rect(rect, Color(1.0, 0.65, 0.25), false, 3.0 * px)
+		var text := "%d x %d screen%s  -  %s" % [r.size.x, r.size.y, "" if r.get_area() == 1 else "s",
+			"one screen" if r.get_area() == 1 else ("scrolls sideways" if r.size.y == 1 else "scrolls up and down")]
+		if preview["grows"]:
+			text += "  -  grows the level"
+		_screen_text(ci, rect.position + Vector2(10, 34) * px, text, Color(1.0, 0.75, 0.4), 15)
+	# The + tabs.
+	var hovered: String = editor.get(&"room_handle")
+	var handles := room_handles()
+	for side in handles:
+		var hr: Rect2 = handles[side]
+		var on: bool = side == hovered
+		ci.draw_rect(hr, Color(0.24, 0.21, 0.1) if on else Color(0.12, 0.14, 0.22), true)
+		ci.draw_rect(hr, Color(1.0, 0.85, 0.35) if on else Color(0.35, 0.75, 1.0), false, 1.5 * px)
+		var c := hr.get_center()
+		var arm := hr.size.x * 0.28
+		var lc := Color(1.0, 0.85, 0.35) if on else Color.WHITE
+		ci.draw_line(c - Vector2(arm, 0), c + Vector2(arm, 0), lc, 3.0 * px)
+		ci.draw_line(c - Vector2(0, arm), c + Vector2(0, arm), lc, 3.0 * px)
+		if on:
+			var at := hr.position + Vector2(hr.size.x + 6.0 * px, 6.0 * px)
+			if side == "right":
+				at = hr.position + Vector2(-260.0 * px, hr.size.y + 6.0 * px)
+			elif side in ["top", "bottom"]:
+				at = hr.position + Vector2(hr.size.x + 6.0 * px, 6.0 * px)
+			_screen_text(ci, at, HANDLE_TIPS[side], lc)

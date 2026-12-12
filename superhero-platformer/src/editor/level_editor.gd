@@ -42,7 +42,7 @@ const TOOLS := [
 	["fill", "Fill", "Bucket fill (G): fill the connected area under the mouse."],
 	["pick", "Pick", "Eyedropper (I, or Alt+click): pick up what's under the mouse as the brush."],
 	["select", "Select", "Select (V): click a thing to edit it in the inspector, drag to move it, Delete to remove it. Click hazards to set their timing."],
-	["rooms", "Rooms", "Room tool (M): click a screen edge to split rooms there; drag down or up across screens to make a vertical shaft; click a shaft to remove it."],
+	["rooms", "Rooms", "Rooms (M): drag across screens to draw a camera room (one screen tall or wide); click a room to select it; click an edge inside a room to split it, or between two rooms to join them; right-click deletes; the + tabs on the sides grow the level."],
 ]
 const ARRIVE_OPTIONS := [["", "First visit"], ["H", "Hero arrival"], ["N", "Neutral arrival"], ["D", "Dark arrival"]]
 const UPGRADE_MODES := [["save", "My save's"], ["none", "None"], ["all", "All of them"]]
@@ -65,9 +65,15 @@ var hover_world := Vector2.ZERO
 var drag_uid := -1
 var rect_preview: Variant = null
 var rect_erasing := false
+## The Rooms tool: the room being dragged out ({"rect": Rect2i in screens,
+## "grows": bool} or null), the screen edge under the mouse ({"a", "b",
+## "action": "split" / "join"} or null), the + tab under the mouse ("left"...
+## or ""), and the selected room (a screen in it, or (-1, -1)).
 var room_preview: Variant = null
 var room_edge: Variant = null
-var play_options := {"infinite_lives": true, "arrive_as": "", "upgrades": "save"}
+var room_handle := ""
+var selected_room := Vector2i(-1, -1)
+var play_options := {"infinite_lives": true, "arrive_as": "", "upgrades": "save", "run_arrive": "N"}
 ## What the last check found.
 var problems: Array[Dictionary] = []
 ## The last playtest's result, for the tests.
@@ -304,7 +310,7 @@ func _build_top_bar() -> Control:
 	_file_menu.flat = false
 	_file_menu.focus_mode = Control.FOCUS_NONE
 	_file_menu.custom_minimum_size = Vector2(56, 30)
-	_file_menu.tooltip_text = "New, open, save, export, exit"
+	_file_menu.tooltip_text = "New, open, save, export, put on a route, import a stage, re-export all, exit"
 	var fp := _file_menu.get_popup()
 	fp.add_item("New level  (Ctrl+N)", 0)
 	fp.add_item("Open...  (Ctrl+O)", 1)
@@ -312,6 +318,10 @@ func _build_top_bar() -> Control:
 	fp.add_item("Save as...  (Ctrl+Shift+S)", 3)
 	fp.add_separator()
 	fp.add_item("Export to stage...", 4)
+	fp.add_item("Stage: export & add to route...", 6)
+	fp.add_separator()
+	fp.add_item("Import stage...", 7)
+	fp.add_item("Re-export all stages...", 8)
 	fp.add_separator()
 	fp.add_item("Exit to title  (Ctrl+Q)", 5)
 	fp.id_pressed.connect(_on_file_menu)
@@ -361,6 +371,9 @@ func _build_top_bar() -> Control:
 	var settings := _button("Level", "Level settings: name, id, theme, music, size in screens, playtest options", open_settings)
 	settings.name = "LevelSettings"
 	row.add_child(settings)
+	var stage := _button("Stage", "Put this level in the game: its place on the route, where each outcome leads, its outro; Export & add to route; Play in run", open_stage_panel)
+	stage.name = "StagePanel"
+	row.add_child(stage)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -577,7 +590,8 @@ TOOLS
   G  Bucket fill
   I  Eyedropper
   V  Select      edit a thing / a hazard's timing
-  M  Rooms       split rooms, mark vertical shafts
+  M  Rooms       draw camera rooms, split, join,
+                grow the level with the + tabs
 
 ITEMS INTO ENEMIES
   Pick an item, click an enemy: it carries it and
@@ -751,6 +765,10 @@ func set_tool(id: String) -> void:
 		_tool_buttons[t].set_pressed_no_signal(t == id)
 	room_preview = null
 	room_edge = null
+	room_handle = ""
+	if id != "rooms":
+		selected_room = Vector2i(-1, -1)
+	_refresh_inspector()
 	if canvas:
 		canvas.mouse_default_cursor_shape = Control.CURSOR_ARROW if id in ["select", "rooms"] else Control.CURSOR_CROSS
 		canvas.redraw_guides()
@@ -786,7 +804,8 @@ func _on_pointer(event: InputEvent, cell: Vector2i, world: Vector2) -> void:
 	elif event is InputEventMouseMotion:
 		_drag(cell, world)
 		if tool == "rooms" and _stroke.is_empty():
-			room_edge = _room_edge_at(world)
+			room_handle = canvas.handle_at(world)
+			room_edge = null if room_handle != "" else _room_edge_at(world)
 	_update_status()
 	canvas.redraw_guides()
 
@@ -875,13 +894,7 @@ func _begin_move(obj: Dictionary, cell: Vector2i) -> void:
 
 func _press_erase(cell: Vector2i, world: Vector2) -> void:
 	if tool == "rooms":
-		var s := EditorLevel.screen_of(cell)
-		var edge: Variant = _room_edge_at(world)
-		if edge is Vector2i and doc.level.room_breaks.has(edge):
-			doc.toggle_room_break(edge)
-			toast("Room break removed")
-		elif doc.remove_shaft_at(s):
-			toast("Shaft removed")
+		_room_delete_at(world)
 		return
 	if tool == "rect":
 		_stroke = {"kind": "rect", "start": cell, "button": MOUSE_BUTTON_RIGHT}
@@ -957,9 +970,10 @@ func _drag(cell: Vector2i, world: Vector2) -> void:
 			rect_preview = Rect2i(Vector2i(mini(start.x, cell.x), mini(start.y, cell.y)),
 				(start - cell).abs() + Vector2i.ONE)
 		"room":
-			var a: Vector2i = _stroke["start"]
-			var s := EditorLevel.screen_of(cell)
-			room_preview = _shaft_rect(a.x, a.y, s.y)
+			if not _stroke["moved"] and (world - (_stroke["from"] as Vector2)).length() * canvas.zoom > 6.0:
+				_stroke["moved"] = true
+			if _stroke["moved"]:
+				room_preview = _room_drag_rect(_stroke["start"], screen_at(world))
 
 
 func _release(cell: Vector2i, world: Vector2) -> void:
@@ -984,16 +998,7 @@ func _release(cell: Vector2i, world: Vector2) -> void:
 			else:
 				doc.fill_rect(brush, r, brush_tile)
 		"room":
-			room_preview = null
-			var a: Vector2i = stroke["start"]
-			var b := EditorLevel.screen_of(cell)
-			if b.y != a.y and doc.level.in_bounds(cell):
-				doc.add_shaft(a.x, a.y, b.y)
-				toast("Vertical shaft: screens %d to %d of column %d" % [mini(a.y, b.y), maxi(a.y, b.y), a.x])
-			elif doc.remove_shaft_at(a):
-				toast("Shaft removed")
-			else:
-				toast("Drag up or down across screens to make a shaft; click a screen edge to split rooms")
+			_room_release(stroke, world)
 	canvas.sync()
 
 
@@ -1041,6 +1046,11 @@ func _select_at(cell: Vector2i, world: Vector2) -> void:
 
 
 func delete_selection() -> void:
+	if tool == "rooms":
+		var room := selected_room_info()
+		if not room.is_empty():
+			_delete_room(room)
+		return
 	if selected_uid >= 0:
 		doc.remove_object(selected_uid)
 		selected_uid = -1
@@ -1058,7 +1068,9 @@ func duplicate_selection() -> void:
 	var obj := doc.level.object_by_uid(selected_uid)
 	if obj.is_empty() or EditorCatalog.entry(obj["type"]).get("unique", false) or EditorCatalog.is_boss(obj["type"]):
 		return
-	var copy := doc.place(obj["type"], obj["cell"] + Vector2i(1, 0), obj["props"])
+	var props: Dictionary = (obj["props"] as Dictionary).duplicate(true)
+	props.erase("node_name")
+	var copy := doc.place(obj["type"], obj["cell"] + Vector2i(1, 0), props)
 	if not copy.is_empty():
 		_select(copy["uid"])
 
@@ -1089,36 +1101,191 @@ func pick_at(cell: Vector2i, world: Vector2) -> void:
 
 
 # rooms ----------------------------------------------------------------------
-## A vertical screen edge near a level point, as the screen to its right.
+## The status bar's line for the Rooms tool.
+const ROOMS_HINT := "Rooms: drag across screens to draw a room  -  click a room to select it  -  click an edge to split or join  -  right-click deletes  -  + tabs grow the level"
+const SCREEN_PX := Vector2(EditorLevel.SCREEN * 8)
+
+
+## The screen under a level point, inside the level or not.
+static func screen_at(world: Vector2) -> Vector2i:
+	return Vector2i(floori(world.x / SCREEN_PX.x), floori(world.y / SCREEN_PX.y))
+
+
+## The room selected with the Rooms tool (one of compute_rooms()), or {}.
+func selected_room_info() -> Dictionary:
+	if selected_room.x < 0:
+		return {}
+	return EditorLevel.room_of_screen(canvas.rooms(), selected_room)
+
+
+func _select_room(screen: Vector2i) -> void:
+	selected_room = screen
+	_refresh_inspector()
+	canvas.redraw_guides()
+
+
+## The screen edge near a level point, and what clicking it would do: split
+## the room it runs through, or join the two rooms either side. Null if
+## neither.
 func _room_edge_at(world: Vector2) -> Variant:
-	var screen_px := Vector2(EditorLevel.SCREEN * 8)
-	var sx := roundi(world.x / screen_px.x)
-	var sy := floori(world.y / screen_px.y)
-	if sx <= 0 or sx >= doc.level.size.x or sy < 0 or sy >= doc.level.size.y:
+	var tol := maxf(10.0 / canvas.zoom, 2.0)
+	var best: Variant = null
+	var best_d := tol
+	var sx := roundi(world.x / SCREEN_PX.x)
+	var dx := absf(world.x - sx * SCREEN_PX.x)
+	if dx < best_d:
+		var y := floori(world.y / SCREEN_PX.y)
+		best = {"a": Vector2i(sx - 1, y), "b": Vector2i(sx, y)}
+		best_d = dx
+	var sy := roundi(world.y / SCREEN_PX.y)
+	var dy := absf(world.y - sy * SCREEN_PX.y)
+	if dy < best_d:
+		var x := floori(world.x / SCREEN_PX.x)
+		best = {"a": Vector2i(x, sy - 1), "b": Vector2i(x, sy)}
+	if best == null:
 		return null
-	if absf(world.x - sx * screen_px.x) > 24.0:
+	var a: Vector2i = best["a"]
+	var b: Vector2i = best["b"]
+	if not doc.level.screen_in_bounds(a) or not doc.level.screen_in_bounds(b):
 		return null
-	return Vector2i(sx, sy)
+	var ra := EditorLevel.room_of_screen(canvas.rooms(), a)
+	var rb := EditorLevel.room_of_screen(canvas.rooms(), b)
+	if not ra.is_empty() and not rb.is_empty() and ra["cell"] == rb["cell"]:
+		if ra["kind"] == "boss":
+			return null
+		best["action"] = "split"
+		best["room"] = ra
+	elif EditorDocument.can_merge(ra, rb):
+		best["action"] = "join"
+		best["room"] = ra
+		best["other"] = rb
+	else:
+		return null
+	return best
 
 
-func _shaft_rect(x: int, y0: int, y1: int) -> Rect2:
-	var top := clampi(mini(y0, y1), 0, doc.level.size.y - 1)
-	var bottom := clampi(maxi(y0, y1), 0, doc.level.size.y - 1)
-	var screen_px := Vector2(EditorLevel.SCREEN * 8)
-	return Rect2(Vector2(x, top) * screen_px, Vector2(1, bottom - top + 1) * screen_px)
+## The rectangle a drag from screen `a` to screen `b` draws: one screen tall
+## or one screen wide, whichever way the drag went further.
+func _room_drag_rect(a: Vector2i, b: Vector2i) -> Dictionary:
+	var d := b - a
+	var r: Rect2i
+	if absi(d.x) >= absi(d.y):
+		r = Rect2i(Vector2i(mini(a.x, b.x), a.y), Vector2i(absi(d.x) + 1, 1))
+	else:
+		r = Rect2i(Vector2i(a.x, mini(a.y, b.y)), Vector2i(1, absi(d.y) + 1))
+	return {"rect": r, "grows": not Rect2i(Vector2i.ZERO, doc.level.size).encloses(r)}
 
 
-func _room_press(cell: Vector2i, world: Vector2) -> void:
-	var edge: Variant = _room_edge_at(world)
-	if edge is Vector2i:
-		doc.toggle_room_break(edge)
-		toast("Room break %s" % ("added" if doc.level.room_breaks.has(edge) else "removed"))
+func _room_press(_cell: Vector2i, world: Vector2) -> void:
+	var handle := canvas.handle_at(world)
+	if handle != "":
+		grow_level(handle)
 		return
-	if not doc.level.in_bounds(cell):
+	_stroke = {"kind": "room", "start": screen_at(world), "from": world, "edge": _room_edge_at(world),
+		"moved": false, "button": MOUSE_BUTTON_LEFT}
+	room_preview = null
+
+
+func _room_release(stroke: Dictionary, world: Vector2) -> void:
+	var preview: Variant = room_preview
+	room_preview = null
+	if stroke["moved"] and preview is Dictionary:
+		_draw_room((preview as Dictionary)["rect"])
 		return
-	var s := EditorLevel.screen_of(cell)
-	_stroke = {"kind": "room", "start": s, "button": MOUSE_BUTTON_LEFT}
-	room_preview = _shaft_rect(s.x, s.y, s.y)
+	var edge: Variant = stroke["edge"]
+	if edge is Dictionary:
+		_edge_action(edge)
+		return
+	var s: Vector2i = stroke["start"]
+	var room := EditorLevel.room_of_screen(canvas.rooms(), s)
+	if not room.is_empty():
+		_select_room(s)
+		var kind: String = {"drawn": "drawn room", "auto": "automatic room", "boss": "boss room"}[room["kind"]]
+		toast("%s selected: %d x %d screens, %s" % [room["name"], room["screens"].x, room["screens"].y, kind])
+		return
+	_draw_room(Rect2i(s, Vector2i.ONE))
+
+
+## Draws a room and says what happened.
+func _draw_room(r: Rect2i) -> void:
+	var result := doc.draw_room(r)
+	if result.is_empty():
+		toast("No room there: the level is as big as it gets (%d x %d screens)." % [EditorLevel.MAX_SCREENS.x, EditorLevel.MAX_SCREENS.y])
+		return
+	var grew: Dictionary = result["grew"]
+	_pan_for_growth(int(grew.get("left", 0)), int(grew.get("top", 0)))
+	canvas.rebuild()
+	var rect: Rect2i = result["rect"]
+	_select_room(rect.position)
+	var room := selected_room_info()
+	var text := "%s: %d x %d screen%s" % [room.get("name", "Room"), rect.size.x, rect.size.y, "" if rect.get_area() == 1 else "s"]
+	if not grew.is_empty():
+		text += "  -  the level grew to %d x %d" % [doc.level.size.x, doc.level.size.y]
+	if room.get("kind", "") == "boss":
+		text += "  (a boss screen is always its own room)"
+	toast(text)
+
+
+func _edge_action(edge: Dictionary) -> void:
+	var room: Dictionary = edge["room"]
+	if edge["action"] == "split":
+		var old_name: String = room["name"]
+		if doc.split_room(room, edge["b"]):
+			canvas.sync()
+			_select_room(edge["b"])
+			toast("%s split in two" % old_name)
+	elif doc.merge_rooms(room, edge["other"]):
+		canvas.sync()
+		_select_room(edge["a"])
+		var joined := selected_room_info()
+		toast("Joined into %s: %d x %d screens" % [joined.get("name", "one room"), joined["screens"].x, joined["screens"].y])
+
+
+func _room_delete_at(world: Vector2) -> void:
+	var room := EditorLevel.room_of_screen(canvas.rooms(), screen_at(world))
+	if room.is_empty():
+		toast("No room here.")
+		return
+	_delete_room(room)
+
+
+func _delete_room(room: Dictionary) -> void:
+	match room["kind"]:
+		"drawn":
+			var room_name: String = room["name"]
+			doc.delete_room(room["index"])
+			canvas.sync()
+			var now := EditorLevel.room_of_screen(canvas.rooms(), room["cell"])
+			if EditorLevel.room_of_screen(canvas.rooms(), selected_room).is_empty():
+				selected_room = Vector2i(-1, -1)
+			_refresh_inspector()
+			toast("%s deleted%s" % [room_name, "; what's in it gets an automatic room" if not now.is_empty() else ""])
+		"auto":
+			toast("%s is automatic: it covers screens with something in them. Draw a room over it to change it." % room["name"])
+		"boss":
+			toast("A boss room goes with its boss: delete the boss to remove it.")
+
+
+## Adds a column or row of screens on one side (a + tab).
+func grow_level(side: String) -> bool:
+	if not doc.resize(side, 1):
+		toast("Can't: a level is at most %d screens across and %d down." % [EditorLevel.MAX_SCREENS.x, EditorLevel.MAX_SCREENS.y])
+		return false
+	_pan_for_growth(1 if side == "left" else 0, 1 if side == "top" else 0)
+	if selected_room.x >= 0:
+		selected_room += Vector2i(1 if side == "left" else 0, 1 if side == "top" else 0)
+	canvas.rebuild()
+	room_handle = ""
+	toast("Added a %s of screens on the %s: now %d x %d" % ["column" if side in ["left", "right"] else "row", side,
+		doc.level.size.x, doc.level.size.y])
+	return true
+
+
+## Growing left or up shifts the level; move the view with it, so what you
+## were looking at stays put.
+func _pan_for_growth(left: int, top: int) -> void:
+	if left != 0 or top != 0:
+		canvas.pan_by(-Vector2(left, top) * SCREEN_PX * canvas.zoom)
 
 
 # ---------------------------------------------------------------------------
@@ -1218,6 +1385,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				selected_uid = -1
 				selected_cells = []
+				selected_room = Vector2i(-1, -1)
 				_refresh_inspector()
 				canvas.redraw_guides()
 			KEY_BRACKETLEFT:
@@ -1311,6 +1479,12 @@ func _on_file_menu(id: int) -> void:
 			export_dialog()
 		5:
 			exit_to_title()
+		6:
+			open_stage_panel()
+		7:
+			open_import_dialog()
+		8:
+			reexport_all_dialog()
 
 
 # ---------------------------------------------------------------------------
@@ -1334,7 +1508,9 @@ func _rebuild_inspector() -> void:
 		_inspector.remove_child(child)
 		child.queue_free()
 	var obj := doc.level.object_by_uid(selected_uid)
-	if not obj.is_empty():
+	if tool == "rooms":
+		_inspect_room(selected_room_info())
+	elif not obj.is_empty():
 		_inspect_object(obj)
 	elif not selected_cells.is_empty() and doc.level.hazards.has(selected_cells[0]):
 		_inspect_hazard()
@@ -1370,6 +1546,18 @@ func _inspect_object(obj: Dictionary) -> void:
 	var props := EditorCatalog.full_props(obj)
 	for field in EditorCatalog.props_for(obj["type"]):
 		_inspector.add_child(_field(obj["uid"], field, props[field["key"]]))
+	var kept: Array[String] = []
+	var own: Dictionary = obj["props"]
+	if own.has("node_name"):
+		kept.append("named %s in the stage" % own["node_name"])
+	if own.has("offset"):
+		kept.append("%s px off its cell" % str(own["offset"]))
+	if own.has("raw"):
+		kept.append("keeps " + ", ".join((own["raw"] as Dictionary).keys()))
+	if own.has("door"):
+		kept.append("its room's door is where the stage had it")
+	if not kept.is_empty():
+		_note("Imported: " + "; ".join(kept) + ".")
 	if EditorCatalog.is_enemy(obj["type"]):
 		_note("Pick an item in the palette and click this enemy to put it inside. It drops on death, once per visit.")
 	if EditorCatalog.is_boss(obj["type"]):
@@ -1509,6 +1697,93 @@ func _inspect_nothing() -> void:
 		_note("Placing a boss makes its screen a boss room. Leave a doorway in the screen's left edge (4-6 tiles high, with wall above) for the shutter, and put the goal in the room.")
 
 
+## The Rooms tool's side of the inspector: the selected room, or how the tool
+## works when there isn't one.
+func _inspect_room(room: Dictionary) -> void:
+	var level := doc.level
+	if room.is_empty():
+		_heading("ROOMS")
+		_note("The camera works in Mega Man rooms: it scrolls inside a room, and slides to the next one when you reach its edge.")
+		_note("Drag across screens to draw a room. It snaps to whole screens and goes one way only: one screen tall (scrolls sideways) or one screen wide (scrolls up and down). Click an empty screen for a one-screen room.")
+		_note("Drawing over rooms replaces the part you drew over. Click an edge inside a room to split it there, or the edge between two rooms to join them. Right-click a room to delete it.")
+		_note("Screens with something in them and no drawn room get automatic rooms (dashed), so a quick level works without any.")
+		_note("The + tabs round the level add a column or row of screens on that side; a drag past the edge grows the level too. Now %d x %d screens (max %d x %d)." % [
+			level.size.x, level.size.y, EditorLevel.MAX_SCREENS.x, EditorLevel.MAX_SCREENS.y])
+		return
+	var r := EditorLevel.room_rect(room)
+	_heading(String(room["name"]).to_upper())
+	var kinds := {"drawn": "Drawn room", "auto": "Automatic room", "boss": "Boss room"}
+	_note("%s  -  %d x %d screen%s from screen %d, %d" % [kinds[room["kind"]], r.size.x, r.size.y,
+		"" if r.get_area() == 1 else "s", r.position.x, r.position.y])
+	var scrolls := "One screen: the camera doesn't scroll." if r.get_area() == 1 else \
+		("Scrolls sideways." if r.size.y == 1 else "Scrolls up and down.")
+	_note(scrolls)
+	var screens: Array[String] = []
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			screens.append("%d,%d" % [x, y])
+	_note("Screens: " + "   ".join(screens))
+	match room["kind"]:
+		"auto":
+			_note("It covers screens with something in them that no drawn room covers, and changes as you paint. Keep it to fix it in place, or draw over it.")
+			var keep := _button("Keep as a drawn room", "Fix this room as it is, so it stays put whatever you paint round it", func() -> void:
+				doc.keep_room(room)
+				canvas.sync()
+				toast("%s is a drawn room now" % room["name"]))
+			keep.name = "Room_Keep"
+			_inspector.add_child(keep)
+		"boss":
+			_note("A boss's screen is always a room of its own, with a shutter in its left doorway. Delete the boss to remove it.")
+		"drawn":
+			var row := VBoxContainer.new()
+			var label := Label.new()
+			label.text = "Name (blank: lettered automatically)"
+			label.add_theme_font_size_override("font_size", 12)
+			label.add_theme_color_override("font_color", DIM)
+			row.add_child(label)
+			var line := LineEdit.new()
+			line.name = "Field_room_name"
+			line.text = String(level.rooms[room["index"]].get("name", ""))
+			line.placeholder_text = room["name"]
+			line.tooltip_text = "The room's node name in the stage (Rooms/<name>). Stages from the generators keep theirs, which the tests look for."
+			var index: int = room["index"]
+			var commit := func(_t := "") -> void:
+				if index < level.rooms.size() and line.text.strip_edges() != String(level.rooms[index].get("name", "")):
+					doc.set_room_name(index, line.text)
+					canvas.sync()
+			line.text_submitted.connect(commit)
+			line.focus_exited.connect(commit)
+			row.add_child(line)
+			_inspector.add_child(row)
+	if room["kind"] != "boss" and r.get_area() > 1:
+		var split := _button("Split into single screens", "Make every screen of this room a one-screen room", func() -> void:
+			doc.split_room_into_screens(room)
+			canvas.sync()
+			_select_room(r.position)
+			toast("Split into %d one-screen rooms" % r.get_area()))
+		split.name = "Room_SplitAll"
+		_inspector.add_child(split)
+	if room["kind"] != "boss":
+		var sides := {"left": r.position + Vector2i.LEFT, "right": Vector2i(r.end.x, r.position.y),
+			"up": r.position + Vector2i.UP, "down": Vector2i(r.position.x, r.end.y)}
+		for side in sides:
+			var other := EditorLevel.room_of_screen(canvas.rooms(), sides[side])
+			if not EditorDocument.can_merge(room, other):
+				continue
+			var join := _button("Join with %s (%s)" % [other["name"], side], "Make this room and %s one room" % other["name"], func() -> void:
+				doc.merge_rooms(room, other)
+				canvas.sync()
+				_select_room(r.position)
+				toast("Joined with %s" % other["name"]))
+			join.name = "Room_Join_" + side
+			_inspector.add_child(join)
+	if room["kind"] == "drawn":
+		var del := _button("Delete room  (Del)", "Remove this room. Screens with something in them go back to automatic rooms. Right-click a room does the same.",
+			func() -> void: _delete_room(room))
+		del.name = "Room_Delete"
+		_inspector.add_child(del)
+
+
 # ---------------------------------------------------------------------------
 # checks
 # ---------------------------------------------------------------------------
@@ -1571,6 +1846,8 @@ func _update_status() -> void:
 			tool_name = t[1]
 	if tool in ["pencil", "rect", "fill"]:
 		parts.append(tool_name + ": " + String(EditorCatalog.entry(brush).get("name", "")))
+	elif tool == "rooms":
+		parts.append(ROOMS_HINT)
 	else:
 		parts.append(tool_name)
 	_status.text = "   |   ".join(parts)
@@ -1609,6 +1886,7 @@ func _place_toast() -> void:
 ## closes. Escape runs `on_cancel`.
 func show_dialog(title: String, body: Control, buttons: Array, on_cancel := Callable()) -> void:
 	for child in _dialog_panel.get_children():
+		_dialog_panel.remove_child(child)
 		child.queue_free()
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 12)
@@ -1907,6 +2185,20 @@ func open_settings() -> void:
 	speed.suffix = "px/s"
 	speed.value_changed.connect(func(v: float) -> void: doc.set_meta_value("current_speed", v))
 	add_row.call("Current strength", speed)
+	var auto := CheckBox.new()
+	auto.name = "AutoRooms"
+	auto.text = "Screens no room covers get automatic rooms"
+	auto.tooltip_text = "On: screens with something in them get rooms by themselves. Off: only the rooms you draw (imported stages are like this)."
+	auto.button_pressed = bool(doc.level.settings.get("auto_rooms", true))
+	auto.toggled.connect(func(on: bool) -> void: doc.set_meta_value("auto_rooms", on))
+	add_row.call("Rooms", auto)
+	var far := CheckBox.new()
+	far.name = "Backdrop"
+	far.text = "The theme's far background, in play"
+	far.tooltip_text = "Off leaves the far background out of the stage (the greybox stages have none)."
+	far.button_pressed = bool(doc.level.settings.get("backdrop", true))
+	far.toggled.connect(func(on: bool) -> void: doc.set_meta_value("backdrop", on))
+	add_row.call("Backdrop", far)
 	var size_label := Label.new()
 	size_label.text = "%d x %d screens (max %d x %d)" % [doc.level.size.x, doc.level.size.y, EditorLevel.MAX_SCREENS.x, EditorLevel.MAX_SCREENS.y]
 	add_row.call("Size", size_label)
@@ -2033,6 +2325,527 @@ func on_playtest_returned(result: Dictionary) -> void:
 			toast("Out of lives")
 		_:
 			toast("Back from the playtest")
+
+
+# ---------------------------------------------------------------------------
+# the stage panel: where the level goes in the game
+# ---------------------------------------------------------------------------
+## The route settings being edited, while the panel's open.
+var _stage_edit := {}
+var _stage_diagram: RouteDiagram
+var _stage_checks: VBoxContainer
+var _stage_id_status: Label
+
+
+## Opens the Stage panel: route, stage id and name, what leads in, where each
+## outcome goes, the outro, a picture of the route, Export & add to route and
+## Play in run.
+func open_stage_panel() -> void:
+	if dialog_open():
+		close_dialog(false)
+	_stage_edit = EditorRoute.settings_for(doc.level)
+	_build_stage_panel()
+
+
+func _stage_graph() -> StageGraph:
+	return EditorRoute.load_graph(String(_stage_edit.get("graph", "prototype")))
+
+
+## The stages a picker offers: the graph's, plus this one.
+func _stage_choices(graph: StageGraph) -> Array[String]:
+	var out: Array[String] = []
+	if graph:
+		for id in graph.stages:
+			out.append(String(id))
+	if not out.has(doc.level.id):
+		out.append(doc.level.id)
+	return out
+
+
+func _stage_label(graph: StageGraph, id: String) -> String:
+	if id == doc.level.id:
+		return "%s  (this one)" % String(_stage_edit.get("name", id))
+	return "%s  (%s)" % [graph.display_name(StringName(id)) if graph else id.to_upper(), id]
+
+
+func _build_stage_panel() -> void:
+	var s := _stage_edit
+	var graph := _stage_graph()
+	var choices := _stage_choices(graph)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override("separation", 18)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 7)
+	grid.custom_minimum_size.x = 400
+	body.add_child(grid)
+	var add_row := func(label_text: String, control: Control, tip := "") -> void:
+		var label := Label.new()
+		label.text = label_text
+		label.add_theme_color_override("font_color", DIM)
+		label.tooltip_text = tip
+		label.mouse_filter = Control.MOUSE_FILTER_PASS
+		grid.add_child(label)
+		control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if tip != "" and control.tooltip_text == "":
+			control.tooltip_text = tip
+		grid.add_child(control)
+	# The route.
+	var route := OptionButton.new()
+	route.name = "StageRoute"
+	var keys := EditorRoute.GRAPHS.keys()
+	for i in keys.size():
+		route.add_item(EditorRoute.GRAPH_NAMES[keys[i]], i)
+		if keys[i] == s["graph"]:
+			route.select(i)
+	route.item_selected.connect(func(i: int) -> void:
+		var level_stage := doc.level.stage.duplicate(true)
+		level_stage["graph"] = keys[i]
+		for k in ["from", "next", "first", "name"]:
+			level_stage.erase(k)
+		var keep_outro: String = _stage_edit.get("outro", "")
+		var probe := doc.level.duplicate_level()
+		probe.stage = level_stage
+		_stage_edit = EditorRoute.settings_for(probe)
+		_stage_edit["outro"] = keep_outro
+		_stage_changed(true))
+	add_row.call("Route", route, "Which stage graph: the prototype's (prototype_graph.tres, what NEW GAME plays now) or the full game's (stage_graph.tres).")
+	# Id and name.
+	var id_box := VBoxContainer.new()
+	var id_edit := LineEdit.new()
+	id_edit.name = "StageId"
+	id_edit.text = doc.level.id
+	id_edit.tooltip_text = "The stage id: lower case letters, digits and underscores. The scene is res://levels/<id>.tscn, and the graph knows the stage by it."
+	var commit_id := func(_t := "") -> void:
+		var clean := EditorLevel.sanitize_id(id_edit.text)
+		id_edit.text = clean
+		if clean != doc.level.id:
+			doc.set_meta_value("id", clean)
+			_stage_edit = EditorRoute.settings_for(_probe_with(_stage_edit))
+			_stage_changed(true)
+	id_edit.text_submitted.connect(commit_id)
+	id_edit.focus_exited.connect(commit_id)
+	id_box.add_child(id_edit)
+	_stage_id_status = Label.new()
+	_stage_id_status.name = "StageIdStatus"
+	_stage_id_status.add_theme_font_size_override("font_size", 11)
+	_stage_id_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_stage_id_status.custom_minimum_size.x = 300
+	id_box.add_child(_stage_id_status)
+	add_row.call("Stage id", id_box)
+	var name_edit := LineEdit.new()
+	name_edit.name = "StageName"
+	name_edit.text = String(s["name"])
+	name_edit.tooltip_text = "The name the game shows for the stage (the HUD's route panel, the stage graph)."
+	var commit_name := func(_t := "") -> void:
+		if name_edit.text.strip_edges() != String(_stage_edit["name"]):
+			_stage_edit["name"] = name_edit.text.strip_edges().to_upper()
+			name_edit.text = _stage_edit["name"]
+			_stage_changed(false)
+	name_edit.text_submitted.connect(commit_name)
+	name_edit.focus_exited.connect(commit_name)
+	add_row.call("Display name", name_edit)
+	var first := CheckBox.new()
+	first.name = "StageFirst"
+	first.text = "A run starts here"
+	first.button_pressed = bool(s["first"])
+	first.focus_mode = Control.FOCUS_NONE
+	first.tooltip_text = "Make this the route's first stage: NEW GAME starts on it."
+	first.toggled.connect(func(on: bool) -> void:
+		_stage_edit["first"] = on
+		_stage_changed(false))
+	add_row.call("Start", first)
+	# The ways in.
+	var from_box := VBoxContainer.new()
+	from_box.name = "StageFrom"
+	var from_list: Array = s["from"]
+	for i in from_list.size():
+		var link: Array = from_list[i]
+		var row := HBoxContainer.new()
+		row.add_child(_label_small("after"))
+		var pick := OptionButton.new()
+		pick.name = "StageFromStage%d" % i
+		pick.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pick.focus_mode = Control.FOCUS_NONE
+		pick.tooltip_text = "The stage whose outcome leads here"
+		var from_ids := choices.filter(func(id: String) -> bool: return id != doc.level.id)
+		for j in from_ids.size():
+			pick.add_item(_stage_label(graph, from_ids[j]), j)
+			if from_ids[j] == link[0]:
+				pick.select(j)
+		pick.item_selected.connect(func(j: int) -> void:
+			_stage_edit["from"][i][0] = from_ids[j]
+			_stage_changed(false))
+		row.add_child(pick)
+		row.add_child(_label_small("on"))
+		var code := OptionButton.new()
+		code.name = "StageFromCode%d" % i
+		code.focus_mode = Control.FOCUS_NONE
+		code.tooltip_text = "Which of that stage's outcomes"
+		for j in EditorRoute.CODES.size():
+			code.add_item(EditorRoute.CODE_NAMES[EditorRoute.CODES[j]], j)
+			if EditorRoute.CODES[j] == link[1]:
+				code.select(j)
+		code.item_selected.connect(func(j: int) -> void:
+			_stage_edit["from"][i][1] = EditorRoute.CODES[j]
+			_stage_changed(false))
+		row.add_child(code)
+		var remove := _button("x", "Take this way in off the list. That outcome then ends the run, unless you point it somewhere else.", func() -> void:
+			_stage_edit["from"].remove_at(i)
+			_stage_changed(true))
+		remove.name = "StageFromRemove%d" % i
+		row.add_child(remove)
+		from_box.add_child(row)
+	var add_from := _button("+ Add a way in", "Pick a stage and an outcome that leads to this stage", func() -> void:
+		var from_ids := choices.filter(func(id: String) -> bool: return id != doc.level.id)
+		if from_ids.is_empty():
+			toast("There's no other stage on this route yet.")
+			return
+		_stage_edit["from"].append([from_ids[0], "N"])
+		_stage_changed(true))
+	add_from.name = "StageAddFrom"
+	from_box.add_child(add_from)
+	add_row.call("Comes after", from_box, "The stages, and which of their outcomes, lead into this one.")
+	# Where it leads.
+	for code in EditorRoute.CODES:
+		var next := OptionButton.new()
+		next.name = "StageNext_" + code
+		next.focus_mode = Control.FOCUS_NONE
+		var options: Array[String] = [""]
+		options.append_array(choices)
+		for j in options.size():
+			next.add_item("(ends the run)" if options[j] == "" else _stage_label(graph, options[j]), j)
+			if options[j] == String(s["next"].get(code, "")):
+				next.select(j)
+		next.item_selected.connect(func(j: int) -> void:
+			_stage_edit["next"][code] = options[j]
+			_stage_changed(false))
+		add_row.call("%s leads to" % EditorRoute.CODE_NAMES[code], next,
+			"Where a %s finish of this stage goes next. Ending the run plays the ending." % EditorRoute.CODE_NAMES[code].to_lower())
+	var outro := OptionButton.new()
+	outro.name = "StageOutro"
+	outro.focus_mode = Control.FOCUS_NONE
+	var outros := EditorRoute.outro_options()
+	for j in outros.size():
+		outro.add_item(String(outros[j][1]), j)
+		if outros[j][0] == String(s.get("outro", "")):
+			outro.select(j)
+	outro.item_selected.connect(func(j: int) -> void:
+		_stage_edit["outro"] = outros[j][0]
+		_stage_changed(false))
+	add_row.call("Outro", outro, "A comic page played after the stage's goal, before the next stage. It tells the hero, neutral or dark script by how the stage went. Outros are the *_outro.tscn scenes in src/cutscenes/.")
+	var arrive := OptionButton.new()
+	arrive.name = "StageArrive"
+	arrive.focus_mode = Control.FOCUS_NONE
+	for j in EditorRoute.CODES.size():
+		arrive.add_item("on the %s path" % EditorRoute.CODE_NAMES[EditorRoute.CODES[j]].to_lower(), j)
+		if EditorRoute.CODES[j] == String(play_options.get("run_arrive", "N")):
+			arrive.select(j)
+	arrive.item_selected.connect(func(j: int) -> void:
+		play_options["run_arrive"] = EditorRoute.CODES[j]
+		_save_prefs())
+	add_row.call("Play in run arrives", arrive, "Play in run starts a real run at this stage as if you'd come along this path: who's there, and the ending, follow from it.")
+	# The picture and the checks.
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 6)
+	right.custom_minimum_size.x = 610
+	body.add_child(right)
+	var title := Label.new()
+	title.text = "THE ROUTE, WITH THIS STAGE IN IT"
+	title.add_theme_color_override("font_color", DIM)
+	title.add_theme_font_size_override("font_size", 12)
+	right.add_child(title)
+	_stage_diagram = RouteDiagram.new()
+	_stage_diagram.name = "RouteDiagram"
+	_stage_diagram.custom_minimum_size = Vector2(610, 250)
+	right.add_child(_stage_diagram)
+	_stage_checks = VBoxContainer.new()
+	_stage_checks.name = "StageChecks"
+	right.add_child(_stage_checks)
+	show_dialog("Stage: put %s in the game" % doc.level.name, body, [
+		["Export & add to route", Callable()], ["Play in run", Callable()], ["Close", Callable()]])
+	for button in _dialog_panel.find_children("Dialog_*", "Button", true, false):
+		match String(button.name):
+			"Dialog_Export_&_add_to_route":
+				button.tooltip_text = "Write res://levels/%s.tscn and put the stage on the route as shown (Godot-editor runs only)." % doc.level.id
+				_rewire(button, func() -> void: export_and_add_to_route())
+			"Dialog_Play_in_run":
+				button.tooltip_text = "Start a real run at this stage, arriving on the path picked above, with its neighbours on the route. Your save isn't touched."
+				_rewire(button, func() -> void: play_in_run())
+			"Dialog_Close":
+				button.tooltip_text = "Close (the settings are kept in the level file)"
+	_refresh_stage_view()
+
+
+## This level put itself on this route under this id before, so exporting
+## again updates its own entry rather than replacing someone else's.
+func _placed_here() -> bool:
+	return String(doc.level.stage.get("placed", "")) == "%s:%s" % [_stage_edit.get("graph", ""), doc.level.id]
+
+
+func _rewire(button: Button, action: Callable) -> void:
+	for c in button.pressed.get_connections():
+		button.pressed.disconnect(c["callable"])
+	button.pressed.connect(action)
+
+
+func _label_small(text: String) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", 12)
+	label.add_theme_color_override("font_color", DIM)
+	return label
+
+
+func _probe_with(settings: Dictionary) -> EditorLevel:
+	var probe := doc.level.duplicate_level()
+	probe.stage = settings.duplicate(true)
+	return probe
+
+
+## The panel's settings changed: keep them in the level (one undo step) and
+## redraw the route. `rebuild` for changes the form's own shape follows.
+func _stage_changed(rebuild: bool) -> void:
+	doc.set_stage(_stage_edit)
+	if rebuild:
+		_build_stage_panel()
+	else:
+		_refresh_stage_view()
+
+
+## The route as it would be, and what's wrong with it.
+func stage_preview() -> Dictionary:
+	var graph := _stage_graph()
+	if graph == null:
+		return {"stages": {}, "first": &"", "cut": [], "problems": [{"level": "error", "text": "No stage graph at %s." % EditorRoute.graph_path(_stage_edit["graph"])}]}
+	var id := StringName(doc.level.id)
+	var placed := EditorRoute.apply(graph.stages, graph.first_stage, id, _stage_edit)
+	var problems: Array[Dictionary] = []
+	var why := EditorRoute.id_problem(doc.level.id)
+	if why != "":
+		problems.append({"level": "error", "text": why})
+	problems.append_array(EditorRoute.check(placed["stages"], placed["first"], id))
+	for link in placed["cut"]:
+		problems.append({"level": "warning", "text": "%s's %s outcome won't lead here any more: it will end the run." % [
+			graph.display_name(StringName(link[0])), EditorRoute.CODE_NAMES[link[1]].to_lower()]})
+	if (_stage_edit["from"] as Array).is_empty() and not bool(_stage_edit["first"]):
+		problems.append({"level": "warning", "text": "Nothing leads here yet: add a way in, or make it the start."})
+	placed["problems"] = problems
+	return placed
+
+
+func _refresh_stage_view() -> void:
+	if _stage_diagram == null or not is_instance_valid(_stage_diagram):
+		return
+	var preview := stage_preview()
+	_stage_diagram.show_route(preview["stages"], preview["first"], StringName(doc.level.id), preview["cut"])
+	var graph := _stage_graph()
+	var id := StringName(doc.level.id)
+	if is_instance_valid(_stage_id_status):
+		var why := EditorRoute.id_problem(doc.level.id)
+		if why != "":
+			_stage_id_status.text = why
+			_stage_id_status.add_theme_color_override("font_color", WARN)
+		elif graph and graph.has_stage(id) and not _placed_here():
+			_stage_id_status.text = "Already on this route as %s: exporting replaces it." % graph.display_name(id)
+			_stage_id_status.add_theme_color_override("font_color", GOLD)
+		elif graph and graph.has_stage(id):
+			_stage_id_status.text = "On this route. Exporting updates it (levels/%s.tscn)." % id
+			_stage_id_status.add_theme_color_override("font_color", OK_COLOUR)
+		else:
+			_stage_id_status.text = "A new stage: levels/%s.tscn" % id
+			_stage_id_status.add_theme_color_override("font_color", OK_COLOUR)
+	if not is_instance_valid(_stage_checks):
+		return
+	for child in _stage_checks.get_children():
+		child.queue_free()
+	var problems: Array = preview["problems"]
+	if problems.is_empty():
+		var ok := _label_small("The route is sound.")
+		ok.add_theme_color_override("font_color", OK_COLOUR)
+		_stage_checks.add_child(ok)
+	for p in problems:
+		var label := _label_small(("! " if p["level"] == "error" else "- ") + String(p["text"]))
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = 600
+		label.add_theme_color_override("font_color", WARN if p["level"] == "error" else GOLD.darkened(0.1))
+		_stage_checks.add_child(label)
+
+
+## Writes the stage scene and puts the stage on the route. Asks before
+## replacing a stage that's already there (unless `confirmed`), and refuses
+## when the route would be left broken. Returns the problems that stopped it,
+## or [] when it's done.
+func export_and_add_to_route(confirmed := false) -> Array[Dictionary]:
+	if _stage_edit.is_empty():
+		_stage_edit = EditorRoute.settings_for(doc.level)
+	var stop: Array[Dictionary] = []
+	if not LevelFiles.can_export():
+		stop.append({"level": "error", "text": "Export only works when the game is run from the Godot editor."})
+	var preview := stage_preview()
+	for p in preview["problems"]:
+		if p["level"] == "error":
+			stop.append(p)
+	if not stop.is_empty():
+		toast("Not exported: " + String(stop[0]["text"]))
+		return stop
+	var graph := _stage_graph()
+	var id := StringName(doc.level.id)
+	var key: String = _stage_edit["graph"]
+	if graph.has_stage(id) and not confirmed and not _placed_here():
+		var text := "%s (%s) is already on the %s. Replace its entry, and levels/%s.tscn, with this level?" % [
+			graph.display_name(id), id, String(EditorRoute.GRAPH_NAMES[key]).to_lower(), id]
+		show_dialog("Replace a stage?", _message(text), [
+			["Replace", func() -> void: export_and_add_to_route(true)],
+			["Cancel", open_stage_panel]], open_stage_panel)
+		return [{"level": "confirm", "text": text}]
+	doc.set_stage(_stage_edit)
+	if export_stage() != OK:
+		return [{"level": "error", "text": "The scene couldn't be written."}]
+	var errors := EditorRoute.save(doc.level, _stage_edit)
+	if not errors.is_empty():
+		toast("Exported, but the route wasn't changed: " + String(errors[0]["text"]))
+		return errors
+	_stage_edit["placed"] = "%s:%s" % [key, id]
+	doc.set_stage(_stage_edit)
+	var saved := ""
+	if file_path != "" and _write(file_path):
+		saved = " (level saved)"
+	open_stage_panel()
+	toast("%s is on the %s%s" % [String(_stage_edit["name"]), String(EditorRoute.GRAPH_NAMES[key]).to_lower(), saved])
+	return []
+
+
+## Play in run: a real run starting at this level, arriving on `code` ("H",
+## "N", "D"; by default the panel's choice), on the route as the Stage panel
+## has it. See EditorRun.
+func play_in_run(code := "") -> String:
+	if not is_inside_tree():
+		return "The editor isn't open."
+	if _stage_edit.is_empty():
+		_stage_edit = EditorRoute.settings_for(doc.level)
+	if code == "":
+		code = String(play_options.get("run_arrive", "N"))
+	var why := EditorRoute.id_problem(doc.level.id)
+	if why == "":
+		problems = EditorValidator.check(doc.level)
+		why = EditorValidator.blocks_play(problems)
+	if why != "":
+		toast("Can't play in a run: " + why)
+		return why
+	if dialog_open():
+		close_dialog(false)
+	_stroke = {}
+	drag_uid = -1
+	_store_view()
+	LevelFiles.backup(doc.level, file_path.get_file().get_basename() if file_path != "" else "")
+	doc.set_stage(_stage_edit)
+	_music_preview.stop()
+	var run := EditorRun.new()
+	get_tree().root.add_child(run)
+	why = run.begin(self, doc.level, _stage_edit, code)
+	if why != "":
+		run.queue_free()
+		toast("Can't play in a run: " + why)
+	return why
+
+
+## Called by EditorRun once we're back in the tree.
+func on_run_returned(result: Dictionary) -> void:
+	last_result = result
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	hover_cell = Vector2i(-9999, -9999)
+	canvas.sync()
+	var played: Array = result.get("finished", [])
+	if played.is_empty():
+		toast("Back from the run")
+	else:
+		var steps: Array[String] = []
+		for p in played:
+			steps.append("%s (%s)" % [String(p[0]).to_upper(), p[1]])
+		toast("Back from the run: " + "  >  ".join(steps))
+
+
+# ---------------------------------------------------------------------------
+# importing stages, re-exporting them
+# ---------------------------------------------------------------------------
+## File > Import stage...: lists the stage scenes in res://levels/ and turns
+## the one you pick into an editor level (EditorImporter), with a report of
+## anything that needed care or was left out.
+func open_import_dialog() -> void:
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation", 8)
+	body.add_child(_message("Pick a stage scene to turn into an editor level. Its tiles, rooms, things, hazards, machines, signs and paths come across; anything that can't is listed afterwards. Save it into levels/editor/ to make it the stage's master copy."))
+	var list := ItemList.new()
+	list.name = "StageList"
+	list.custom_minimum_size = Vector2(560, 280)
+	var scenes := EditorImporter.stage_scenes()
+	for path in scenes:
+		var id := path.get_file().get_basename()
+		var has_json := FileAccess.file_exists(LevelFiles.path_for(id))
+		list.add_item("%s%s" % [path, "      (already in the editor: %s.json)" % id if has_json else ""])
+	body.add_child(list)
+	var status := Label.new()
+	status.add_theme_color_override("font_color", WARN)
+	status.add_theme_font_size_override("font_size", 12)
+	body.add_child(status)
+	var do_import := func() -> void:
+		var sel := list.get_selected_items()
+		if sel.is_empty():
+			status.text = "Pick a stage in the list."
+			return
+		close_dialog(false)
+		_guard_unsaved(import_stage.bind(scenes[sel[0]]))
+	list.item_activated.connect(func(_i: int) -> void: do_import.call())
+	show_dialog("Import stage", body, [["Import", Callable()], ["Cancel", Callable()]])
+	for button in _dialog_panel.find_children("Dialog_Import", "Button", true, false):
+		button.tooltip_text = "Open the stage as a new, unsaved editor level"
+		_rewire(button, do_import)
+
+
+## Imports a stage scene as a new, unsaved level. Returns the report.
+func import_stage(path: String) -> Array[String]:
+	var result := EditorImporter.import_scene(path)
+	var report: Array[String] = result["report"]
+	if result["level"] == null:
+		toast("Couldn't import %s: %s" % [path.get_file(), " ".join(report)])
+		return report
+	var level: EditorLevel = result["level"]
+	_take_level(level, "")
+	doc.dirty = true
+	fit_level()
+	_update_status()
+	var text := "%s is open as an editor level (not saved yet). Save it as %s.json in %s to keep it." % [
+		path.get_file(), level.id, LevelFiles.levels_dir()]
+	if FileAccess.file_exists(LevelFiles.path_for(level.id)):
+		text += "\n\n%s.json already exists: that's this stage's master copy. Open it instead unless you mean to replace it." % level.id
+	text += "\n\n" + ("Everything came across." if report.is_empty() else "Notes:\n- " + "\n- ".join(report))
+	var note := _message(text)
+	note.name = "ImportReport"
+	show_dialog("Imported %s" % path.get_file(), note, [["Save as...", func() -> void: open_browser("save")], ["OK", Callable()]])
+	return report
+
+
+## File > Re-export all stages: compiles every editor level that's a stage
+## (LevelFiles.stage_levels()) to its scene, as tools/export_editor_levels.gd does.
+func reexport_all_dialog() -> void:
+	if not LevelFiles.can_export():
+		toast("Exporting only works when the game is run from the Godot editor.")
+		return
+	var levels := LevelFiles.stage_levels()
+	if levels.is_empty():
+		toast("No editor level in %s has been exported yet." % LevelFiles.PROJECT_DIR)
+		return
+	var names: Array[String] = []
+	for entry in levels:
+		names.append("%s -> %s" % [String(entry["path"]).get_file(), entry["scene"]])
+	var text := "Compiles every editor level that's a stage to its scene again, overwriting:\n\n  " + "\n  ".join(names)
+	if doc.dirty:
+		text += "\n\nThe level you have open has unsaved changes; the saved file is what's exported."
+	show_dialog("Re-export all stages", _message(text), [["Re-export", func() -> void:
+		var lines := LevelFiles.export_all()
+		show_dialog("Re-exported", _message("\n".join(lines)), [["OK", Callable()]])], ["Cancel", Callable()]])
 
 
 # ---------------------------------------------------------------------------

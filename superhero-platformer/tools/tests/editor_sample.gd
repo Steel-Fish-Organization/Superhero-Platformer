@@ -61,6 +61,6 @@ static func build() -> EditorLevel:
 	d.place("energy_large", Vector2i(145, F0 - 1))
 	d.place("bulwark", Vector2i(205, F0 - 1))
 	d.place("goal", Vector2i(188, F0 - 1))
-	d.add_shaft(2, 0, 1)
+	d.draw_room(Rect2i(2, 0, 1, 2))
 	level.view = {"camera": [300, 330], "zoom": 1.5}
 	return level
