@@ -48,6 +48,7 @@ func register(enemy: Node2D) -> void:
 	spawn.properties = _exported_values(enemy)
 	spawn.instance = enemy
 	spawns.append(spawn)
+	_watch(spawn, enemy)
 
 
 func _physics_process(_delta: float) -> void:
@@ -89,6 +90,22 @@ func _respawn(spawn: Spawn) -> void:
 	enemy.name = spawn.node_name
 	spawn.parent.add_child(enemy, true)
 	spawn.instance = enemy
+	_watch(spawn, enemy)
+
+
+## A carried item (Enemy.carries) drops once per level visit: the first time
+## this spawn dies it stops carrying, so whatever comes back -- after you leave
+## and return, or after you lose a life -- rolls for drops like any other.
+func _watch(spawn: Spawn, enemy: Node) -> void:
+	if enemy.has_signal(&"died"):
+		enemy.connect(&"died", _on_died.bind(spawn))
+
+
+func _on_died(_enemy: Node, spawn: Spawn) -> void:
+	# Keys are property names as get_property_list() gives them: Strings.
+	if spawn.properties.get("carries", -1) != -1:
+		spawn.properties["carries"] = -1
+		spawn.properties["carries_special"] = null
 
 
 ## Script variables saved with the scene, which is what a level designer can

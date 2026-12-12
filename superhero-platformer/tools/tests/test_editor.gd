@@ -1,0 +1,446 @@
+extends GameTest
+## The level editor's insides: the level file round trip, painting / erasing /
+## rectangles / bucket fill / undo / redo, objects on their anchors, items put
+## into enemies, rooms, and the compiler's output (tiles, rooms, hazards merged
+## into strips, water and currents into rectangles, boss rooms wired up, the
+## spawn and the goal). Then a compiled level is played for real: the hero
+## spawns on the floor, walks to the goal and finishes, and a playtest leaves
+## the save as it found it. Export writes a stage scene that loads and runs.
+##
+##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_editor.gd
+##
+## The editor's screen, driven with real input, is test_editor_ui.gd.
+
+const EXPORT_PATH := "res://levels/_test_editor_export.tscn"
+
+var state: Node
+var played: Node2D
+var goal: Node
+var walk_started := -1
+var export_root: Node2D
+
+
+func _initialize() -> void:
+	keep_saves_safe(self)
+
+
+func _find_level_nodes() -> void:
+	pass
+
+
+## A small level to work with: two screens of floor on row 24, the start, a
+## walker, a goal.
+static func sample() -> EditorLevel:
+	var level := EditorLevel.new()
+	level.name = "Test Level"
+	level.id = "test_level"
+	level.size = Vector2i(2, 1)
+	var doc := EditorDocument.new(level)
+	doc.fill_rect("ground", Rect2i(0, 24, 108, 6))
+	doc.place("start", Vector2i(3, 23))
+	doc.place("goal", Vector2i(60, 23))
+	return level
+
+
+func step(f: int) -> bool:
+	match f:
+		2:
+			state = root.get_node(^"GameState")
+			_data()
+			_document()
+			_objects()
+			_rooms()
+			_compiler()
+			_boss_room()
+			_sample()
+		3:
+			_start_play()
+		_:
+			if f < 3 + 900:
+				return _play(f)
+			return true
+	return false
+
+
+static func is_script(node: Object, path: String) -> bool:
+	return node != null and node.get_script() != null and (node.get_script() as Script).resource_path == path
+
+
+# ---------------------------------------------------------------------------
+func _data() -> void:
+	var level := sample()
+	level.theme = "fire"
+	level.music = "res://assets/audio/music/stage.wav"
+	level.hazards[Vector2i(10, 23)] = {"look": "spikes"}
+	level.hazards[Vector2i(11, 23)] = {"look": "flame_jet", "on": 1.0, "off": 2.0}
+	level.water[Vector2i(5, 5)] = true
+	level.currents[Vector2i(6, 5)] = "up"
+	level.add_object("walker", Vector2i(20, 23), {"carries": "health_large"})
+	level.room_breaks[Vector2i(1, 0)] = true
+	level.shafts.append(Vector3i(1, 0, 0))
+	var text := JSON.stringify(level.to_dict())
+	var back := EditorLevel.new()
+	var problem := back.from_dict(JSON.parse_string(text))
+	check("a level survives JSON", problem == "" and JSON.stringify(back.to_dict()) == text, problem)
+	check("the file says its version", level.to_dict()["version"] == EditorLevel.VERSION)
+	check("tiles are saved as [col, row] by \"x,y\"", level.to_dict()["tiles"]["3,24"] == [1, 0])
+	check("a plain hazard is saved as its look", level.to_dict()["hazards"]["10,23"] == "spikes")
+	check("a hazard with settings keeps them", back.hazards[Vector2i(11, 23)]["off"] == 2.0)
+	var future := level.to_dict()
+	future["version"] = 99
+	check("a newer file is refused", EditorLevel.new().from_dict(future) != "")
+	var old := {"version": 1, "name": "x", "rooms": "auto", "size": [3, 1]}
+	check("the contract's \"rooms\": \"auto\" reads", EditorLevel.new().from_dict(old) == "")
+	var path := "user://test_editor/roundtrip.json"
+	check("save and load a file", level.save(path) == OK and EditorLevel.load_file(path) != null
+		and EditorLevel.load_file(path).objects.size() == level.objects.size())
+	check("ids are made safe for file names", EditorLevel.sanitize_id("My Level-2!") == "my_level_2")
+
+
+func _document() -> void:
+	var doc := EditorDocument.new()
+	doc.level.size = Vector2i(2, 1)
+	doc.begin()
+	for x in range(2, 8):
+		doc.paint("ground", Vector2i(x, 20))
+	doc.commit()
+	check("painting ground lights its top edge", doc.level.tiles[Vector2i(4, 20)] == Vector2i(1, 0))
+	doc.paint("ground", Vector2i(4, 19))
+	check("ground painted on top takes the edge from the one below",
+		doc.level.tiles[Vector2i(4, 19)] == Vector2i(1, 0) and doc.level.tiles[Vector2i(4, 20)] == Vector2i(0, 0))
+	doc.erase_cell(Vector2i(4, 19))
+	check("erasing it puts the edge back", doc.level.tiles[Vector2i(4, 20)] == Vector2i(1, 0))
+	check("a stroke is one undo step", doc.undo() and doc.undo() and doc.undo() and doc.level.tiles.is_empty())
+	check("and redo brings it back", doc.redo() and doc.level.tiles.size() == 6)
+	doc.fill_rect("ladder", Rect2i(10, 5, 1, 4))
+	check("a ladder gets its top rung", doc.level.tiles[Vector2i(10, 5)].x == EditorCatalog.LADDER_TOP
+		and doc.level.tiles[Vector2i(10, 8)].x == EditorCatalog.LADDER)
+	doc.fill_rect("bg", Rect2i(0, 0, 5, 5))
+	check("a rectangle fills", doc.level.background.size() == 25)
+	var filled := doc.bucket_fill("bg_alt", Vector2i(0, 0))
+	check("bucket fill takes the connected area", filled == 25 and doc.level.background[Vector2i(4, 4)].x == EditorCatalog.BG_ALT)
+	doc.fill_rect("solid", Rect2i(20, 0, 1, 30))
+	var inside := doc.bucket_fill("solid_alt", Vector2i(21, 3))
+	check("bucket fill stops at walls", inside == 87 * 30 and not doc.level.tiles.has(Vector2i(19, 3))
+		and doc.level.tiles[Vector2i(107, 29)].x == EditorCatalog.SOLID_ALT, str(inside))
+	doc.undo()
+	doc.paint("spikes", Vector2i(30, 10))
+	doc.paint("spikes", Vector2i(31, 10))
+	check("hazards are cells", doc.level.hazards[Vector2i(31, 10)]["look"] == "spikes")
+	doc.paint("ground", Vector2i(30, 10))
+	check("a block replaces the hazard under it", not doc.level.hazards.has(Vector2i(30, 10)))
+	doc.paint("flame_jet", Vector2i(32, 12))
+	doc.paint("flame_jet", Vector2i(33, 12))
+	check("a flame jet starts cycling", doc.level.hazards[Vector2i(32, 12)].get("on", 0.0) > 0.0)
+	doc.set_hazard_props(doc.hazard_strip_cells(Vector2i(33, 12)), {"on": 0.5, "phase": 0.25})
+	check("a strip's timing is set in one go", doc.level.hazards[Vector2i(32, 12)]["on"] == 0.5
+		and doc.level.hazards[Vector2i(33, 12)]["phase"] == 0.25)
+	doc.set_theme("ice")
+	check("a theme switch moves tiles to its row", doc.level.tiles[Vector2i(4, 20)] == Vector2i(1, 4))
+	doc.undo()
+	check("and undoes in one step", doc.level.tiles[Vector2i(4, 20)] == Vector2i(1, 0) and doc.level.theme == "greybox")
+	doc.place("walker", Vector2i(40, 20))
+	check("resizing from the left shifts everything", doc.resize("left", 1) and doc.level.tiles.has(Vector2i(4 + 54, 20))
+		and doc.level.objects[0]["cell"] == Vector2i(94, 20))
+	doc.resize("right", -2)
+	check("shrinking drops what falls off", doc.level.size.x == 1 and doc.level.objects.is_empty()
+		and not doc.level.tiles.has(Vector2i(58, 20)))
+	doc.undo()
+	doc.undo()
+	check("undo brings the screens back", doc.level.size.x == 2 and doc.level.objects.size() == 1)
+
+
+func _objects() -> void:
+	var doc := EditorDocument.new()
+	doc.level.size = Vector2i(2, 1)
+	var walker := doc.place("walker", Vector2i(12, 26))
+	check("an enemy stands on its cell's floor", EditorCatalog.object_position(walker) == Vector2(100, 216))
+	var hook := doc.place("hook", Vector2i(12, 10))
+	check("a hook hangs from its cell's top", EditorCatalog.object_position(hook) == Vector2(100, 80))
+	var bar := doc.place("fire_bar", Vector2i(12, 12))
+	check("a fire bar turns round its cell's centre", EditorCatalog.object_position(bar) == Vector2(100, 100))
+	check("the same thing twice on one cell is refused", doc.place("walker", Vector2i(12, 26)).is_empty())
+	doc.place("start", Vector2i(2, 20))
+	doc.place("start", Vector2i(5, 20))
+	check("there's only ever one start", doc.level.objects_of("start").size() == 1 and doc.level.start_object()["cell"] == Vector2i(5, 20))
+	check("an item goes inside an enemy", doc.put_item_in(walker["uid"], "health_large")
+		and EditorCatalog.prop(doc.level.object_by_uid(walker["uid"]), "carries") == "health_large")
+	check("another replaces it", doc.put_item_in(walker["uid"], "ricochet")
+		and doc.level.object_by_uid(walker["uid"])["props"]["carries"] == "ricochet")
+	check("a cache can't go inside", not doc.put_item_in(walker["uid"], "upgrade_cache"))
+	check("nor an item into a hook", not doc.put_item_in(hook["uid"], "tank"))
+	doc.set_prop(walker["uid"], "carries", "")
+	check("clearing it leaves nothing in the file", not doc.level.object_by_uid(walker["uid"])["props"].has("carries"))
+	doc.undo()
+	check("undo puts it back", doc.level.object_by_uid(walker["uid"])["props"].get("carries", "") == "ricochet")
+	doc.move_object(walker["uid"], Vector2i(30, 26))
+	check("objects move", doc.level.object_by_uid(walker["uid"])["cell"] == Vector2i(30, 26))
+	doc.place("bulwark", Vector2i(70, 20))
+	doc.place("railrunner", Vector2i(80, 20))
+	check("one boss per screen: a second replaces the first", doc.level.objects_of("bulwark").is_empty()
+		and doc.level.objects_of("railrunner").size() == 1)
+	doc.erase_cell(Vector2i(12, 10))
+	check("erasing a cell takes the object on it first", doc.level.objects_of("hook").is_empty())
+
+
+func _rooms() -> void:
+	var level := EditorLevel.new()
+	level.size = Vector2i(5, 2)
+	for s in [Vector2i(0, 1), Vector2i(1, 1), Vector2i(2, 1), Vector2i(2, 0), Vector2i(3, 0), Vector2i(4, 0)]:
+		level.tiles[s * EditorLevel.SCREEN + Vector2i(1, 1)] = Vector2i(0, 0)
+	var rooms := level.compute_rooms()
+	check("auto rooms: each row of screens is a room", rooms.size() == 2
+		and rooms[0]["cell"] == Vector2i(0, 1) and rooms[0]["screens"] == Vector2i(3, 1)
+		and rooms[1]["cell"] == Vector2i(2, 0) and rooms[1]["screens"] == Vector2i(3, 1), str(rooms))
+	level.room_breaks[Vector2i(1, 1)] = true
+	check("a room break splits one", level.compute_rooms().size() == 3)
+	level.room_breaks.clear()
+	level.shafts.append(Vector3i(2, 0, 1))
+	rooms = level.compute_rooms()
+	var shaft := rooms.filter(func(r: Dictionary) -> bool: return r["kind"] == "shaft")
+	check("a shaft is a vertical room", shaft.size() == 1 and shaft[0]["screens"] == Vector2i(1, 2) and rooms.size() == 3, str(rooms))
+	level.add_object("bulwark", Vector2i(4 * 54 + 20, 20))
+	rooms = level.compute_rooms()
+	var boss := rooms.filter(func(r: Dictionary) -> bool: return r["kind"] == "boss")
+	check("a boss's screen is a room of its own", boss.size() == 1 and boss[0]["cell"] == Vector2i(4, 0) and rooms.size() == 4, str(rooms))
+	check("rooms are named left to right", rooms[0]["name"] == "RoomA" and rooms[0]["cell"] == Vector2i(0, 1))
+
+
+func _compiler() -> void:
+	var level := sample()
+	var doc := EditorDocument.new(level)
+	doc.fill_rect("spikes", Rect2i(30, 23, 4, 1))
+	doc.fill_rect("flame_jet", Rect2i(34, 23, 2, 1))
+	doc.fill_rect("ladder", Rect2i(50, 10, 1, 14))
+	doc.paint("breakable", Vector2i(70, 20))
+	doc.fill_rect("bg", Rect2i(0, 0, 54, 30))
+	var walker := doc.place("walker", Vector2i(20, 23))
+	doc.put_item_in(walker["uid"], "health_large")
+	doc.place("civilian", Vector2i(25, 23), {"display_name": "Milo", "danger_time": 12.0})
+	doc.place("upgrade_cache", Vector2i(40, 20), {"upgrade": "air_dash"})
+	doc.place("letter_cache", Vector2i(42, 20), {"letter": "G"})
+	doc.place("bomb", Vector2i(44, 23))
+	doc.place("hook", Vector2i(46, 14))
+	doc.place("switch", Vector2i(60, 10), {"channel": "gate1"})
+	doc.place("gate", Vector2i(64, 23), {"channel": "gate1", "height": 4})
+	doc.place("platform", Vector2i(80, 20), {"travel_x": 10})
+	doc.place("hopper", Vector2i(90, 23), {"paths": "D"})
+	doc.place("sign", Vector2i(5, 15), {"text": "HI"})
+	var compiler := LevelCompiler.new()
+	var root := compiler.compile(level)
+	check("the root is a Level", is_script(root, "res://src/level/level.gd") and root.get(&"stage_id") == &"test_level")
+	check("with the generators' layers", root.get_node_or_null(^"Background") is TileMapLayer
+		and root.get_node_or_null(^"Tiles") is TileMapLayer and root.get_node(^"Background").z_index == -10)
+	var tiles: TileMapLayer = root.get_node(^"Tiles")
+	check("on the shared tileset", tiles.tile_set == load(EditorCatalog.TILESET_PATH)
+		and tiles.get_cell_atlas_coords(Vector2i(3, 24)) == Vector2i(1, 0)
+		and tiles.get_cell_atlas_coords(Vector2i(3, 25)) == Vector2i(0, 0))
+	check("the back wall is on the background layer", (root.get_node(^"Background") as TileMapLayer).get_used_cells().size() == 54 * 30)
+	var rooms: Node = root.get_node_or_null(^"Rooms")
+	check("rooms come out of the screens", rooms and rooms.get_child_count() == 1
+		and rooms.get_child(0).get(&"screens") == Vector2i(2, 1))
+	var spawn := root.get_node_or_null(^"PlayerSpawn") as Node2D
+	check("PlayerSpawn stands on the start's floor", spawn and spawn.position == Vector2(28, 192))
+	check("ladders, breakables, tracker and alert are there", root.has_node(^"Ladders") and root.has_node(^"Breakables")
+		and root.has_node(^"RescueTracker") and root.has_node(^"Alert")
+		and root.get_node(^"Ladders").get(&"tile_layer") == tiles)
+	var hazards := root.get_children().filter(func(n: Node) -> bool: return is_script(n, "res://src/level/hazard.gd"))
+	check("hazard cells merge into one strip per kind", hazards.size() == 2, str(hazards.size()))
+	var spikes: Node2D = hazards.filter(func(h: Node) -> bool: return h.look == EditorCatalog.hazard_look_index("spikes"))[0]
+	check("a strip covers its cells", spikes.position == Vector2(240, 184) and spikes.size == Vector2(32, 8))
+	var jets: Node2D = hazards.filter(func(h: Node) -> bool: return h.look == EditorCatalog.hazard_look_index("flame_jet"))[0]
+	check("a flame jet cycles", jets.on_time > 0.0 and jets.off_time > 0.0)
+	var enemy := root.get_node_or_null(^"Walker1")
+	check("an enemy is placed on its anchor", enemy and enemy.position == Vector2(164, 192))
+	if enemy and &"carries" in enemy:
+		check("and carries its item", enemy.get(&"carries") == EditorCatalog.PICKUP_KINDS["health_large"])
+	else:
+		print("SKIP  enemies can't carry items yet (the content kit adds 'carries')")
+	var civ := root.find_child("Civilian1", false, false)
+	check("a civilian has a name and a clock", civ and civ.display_name == "Milo" and civ.danger_time == 12.0)
+	var cache := root.get_node_or_null(^"Cache1")
+	check("a cache holds its upgrade", cache and cache.upgrade and cache.upgrade.id == &"air_dash")
+	check("a letter cache its letter", root.get_node_or_null(^"Cache2") and root.get_node(^"Cache2").letter == "G")
+	var can := root.get_node_or_null(^"Canister1")
+	check("a canister holds its weapon", can and can.kind == EditorCatalog.SPECIAL_KIND and can.special.id == &"bomb")
+	var names := root.get_children().map(func(n: Node) -> String: return n.name)
+	check("a switch goes in before the machine it drives", names.find("Switch1") >= 0 and names.find("Switch1") < names.find("Gate1"))
+	check("a 4-tile gate is two panels", root.has_node(^"Gate2") and not root.has_node(^"Gate3")
+		and root.get_node(^"Gate1").get(&"opening") == Vector2(0, -32))
+	var platform := root.get_node_or_null(^"Platform1")
+	check("a platform's left end sits on its cell", platform and platform.position == Vector2(80 * 8 + 16, 163)
+		and platform.get(&"travel") == Vector2(80, 0) and platform.get(&"always_on"))
+	var pop := root.get_node_or_null(^"Pop_Dark")
+	check("an object for dark arrivals goes into a population", pop and pop.has_node(^"Hopper1")
+		and pop.get(&"on_paths") == ["D"] and not pop.get(&"on_first_visit"))
+	check("a sign is a faint label", root.get_node_or_null(^"Sign1") is Label and root.get_node(^"Sign1").text == "HI")
+	check("the compile had nothing to warn about", compiler.warnings.filter(func(w: String) -> bool:
+		return not w.contains("carry")).is_empty(), str(compiler.warnings))
+	root.free()
+
+	# water and currents
+	var wl := EditorLevel.new()
+	for x in range(0, 10):
+		for y in range(0, 4):
+			wl.water[Vector2i(x, y)] = true
+	for x in range(10, 14):
+		wl.water[Vector2i(x, 0)] = true
+	wl.currents[Vector2i(3, 3)] = "right"
+	wl.currents[Vector2i(4, 3)] = "right"
+	wl.currents[Vector2i(5, 3)] = "up"
+	var rects := LevelCompiler.merge_rects(wl.water)
+	check("water cells merge into rectangles", rects.size() == 2 and rects[0]["rect"] == Rect2i(0, 0, 14, 1)
+		and rects[1]["rect"] == Rect2i(0, 1, 10, 3), str(rects))
+	var currents := LevelCompiler.merge_rects(wl.currents)
+	check("currents merge by direction", currents.size() == 2, str(currents))
+	if ResourceLoader.exists(EditorCatalog.WATER_SCENE) and ResourceLoader.exists(EditorCatalog.CURRENT_SCENE):
+		var wroot := LevelCompiler.new().compile(wl)
+		var zones := wroot.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Water"))
+		var pushes := wroot.get_children().filter(func(n: Node) -> bool: return String(n.name).begins_with("Current"))
+		check("water zones come out sized", zones.size() == 2 and zones[0].get(&"size") == Vector2(112, 8))
+		check("currents push their way", pushes.size() == 2 and pushes.any(func(n: Node) -> bool: return n.get(&"push").x > 0.0)
+			and pushes.any(func(n: Node) -> bool: return n.get(&"push").y < 0.0))
+		wroot.free()
+	else:
+		print("SKIP  water and current scenes aren't built yet")
+
+
+func _boss_room() -> void:
+	var level := EditorLevel.new()
+	level.size = Vector2i(2, 1)
+	var doc := EditorDocument.new(level)
+	doc.fill_rect("ground", Rect2i(0, 24, 108, 6))
+	doc.fill_rect("ground", Rect2i(54, 0, 2, 18))      # the boss room's left wall, a 6-tile doorway under it
+	doc.fill_rect("ground", Rect2i(106, 0, 2, 24))
+	doc.place("start", Vector2i(3, 23))
+	doc.place("bulwark", Vector2i(95, 23))
+	doc.place("goal", Vector2i(80, 23))
+	doc.place("hook", Vector2i(70, 12))
+	var compiler := LevelCompiler.new()
+	var root := compiler.compile(level)
+	var arena := root.get_node_or_null(^"BossArena")
+	check("a boss makes a BossArena at its screen", is_script(arena, "res://src/bosses/boss_arena.gd") and arena.position == Vector2(432, 0))
+	check("with the boss inside, on the arena's coordinates", arena and arena.has_node(^"Bulwark")
+		and arena.get_node(^"Bulwark").position == Vector2(95 * 8 + 4 - 432, 192))
+	var door := arena.get_node_or_null(^"EntryDoor") if arena else null
+	check("a shutter fills the left doorway", is_script(door, "res://src/level/shutter_door.gd") and door.position == Vector2(0, 18 * 8)
+		and door.size == Vector2(16, 48), str(door.position if door else "none"))
+	var exit := arena.get_node_or_null(^"Exit") if arena else null
+	check("the goal in the room becomes the hidden exit", exit and exit.position == Vector2(80 * 8 + 4 - 432, 192) and root.find_children("Goal*", "", false).is_empty())
+	check("other things in the room stay in the level", root.has_node(^"Hook1"))
+	var rooms: Node = root.get_node(^"Rooms")
+	check("the boss room is its own room", rooms.get_child_count() == 2)
+	root.free()
+
+
+## The sample level that ships with the editor opens, checks clean and builds
+## without a warning.
+func _sample() -> void:
+	var errors := []
+	var level := EditorLevel.load_file("res://levels/editor/sample.json", errors)
+	check("the sample level opens", level != null, str(errors))
+	if level == null:
+		return
+	var problems := EditorValidator.check(level)
+	check("and has nothing to warn about", problems.is_empty(), str(problems))
+	var compiler := LevelCompiler.new()
+	var root := compiler.compile(level)
+	check("and builds cleanly, with its shaft and boss room", compiler.warnings.is_empty()
+		and root.get_node(^"Rooms").get_child_count() == 3 and root.has_node(^"BossArena/Bulwark")
+		and root.has_node(^"BossArena/EntryDoor") and root.has_node(^"Backdrop"), str(compiler.warnings))
+	root.free()
+
+
+# ---------------------------------------------------------------------------
+func _start_play() -> void:
+	var level := sample()
+	var doc := EditorDocument.new(level)
+	doc.place("upgrade_cache", Vector2i(30, 23), {"upgrade": "air_dash"})
+	doc.place("letter_cache", Vector2i(40, 23), {"letter": "G"})
+	doc.place("extra_life", Vector2i(45, 23))
+	state.lives = 2
+	state.letters.assign(["U"])
+	state.unlocked.assign([&"charge_coil"])
+	state.autosave = true
+	state.save_path = "user://test_editor_progress.json"
+	state.save_game()
+	_before = state.snapshot()
+	_before_file = FileAccess.get_file_as_string(state.save_path)
+	var compiler := LevelCompiler.new()
+	played = compiler.compile(level, {"playtest": true, "stage_id": &"editor_playtest",
+		"script": load("res://src/editor/playtest_level.gd")})
+	_editor_stub = Node.new()
+	_editor_stub.name = "EditorStub"
+	root.add_child(_editor_stub)
+	_playtest = EditorPlaytest.new()
+	root.add_child(_playtest)
+	_playtest.begin(_editor_stub, played, {"infinite_lives": true})
+
+
+var _before := {}
+var _before_file := ""
+var _editor_stub: Node
+var _playtest: EditorPlaytest
+var _returned := false
+var _goal_seen := false
+var _result := {}
+
+
+func _play(f: int) -> bool:
+	if f == 4:
+		player = played.get_node_or_null(^"Player")
+		check("the playtest is the current scene, the editor is out", current_scene == played and _editor_stub.get_parent() == null)
+		check("the hero is spawned", player != null)
+		goal = played.get_node_or_null(^"Goal1")
+		check("the goal won't travel anywhere", goal and not goal.auto_advance)
+		_playtest.finished.connect(func(r: Dictionary) -> void:
+			_returned = true
+			_result = r)
+		return false
+	if not _returned and not is_instance_valid(player):
+		return true
+	if f == 40:
+		check("the hero lands on the floor", player.is_on_floor() and absf(player.global_position.y - 192.0) < 1.0,
+			str(player.global_position))
+		press(&"move_right")
+		walk_started = f
+	if not _returned and is_instance_valid(goal) and goal.finished and not _goal_seen:
+		_goal_seen = true
+		release(&"move_right")
+		check("walking right reaches the goal and finishes the level", true, "%d frames" % (f - walk_started))
+		check("on the way the run took a cache, a letter and a life", state.has_upgrade(&"air_dash") and state.letters.has("G")
+			and state.lives == state.START_LIVES + 1, "%s %s %d" % [state.unlocked, state.letters, state.lives])
+	if _returned:
+		check("the result came back from the goal", _goal_seen and _result.get("reason") == "goal", str(_result))
+		check("and goes back to the editor", _editor_stub.get_parent() == root and current_scene == _editor_stub)
+		check("the playtest level is gone", not is_instance_valid(played) or not played.is_inside_tree())
+		var now: Dictionary = state.snapshot()
+		check("the save in memory is as it was", now == _before, str(now) + "\n" + str(_before))
+		check("the save on disk was never written", FileAccess.get_file_as_string(state.save_path) == _before_file)
+		_export()
+		return true
+	if f == 3 + 899:
+		check("the hero reached the goal in time", false, str(player.global_position))
+		return true
+	return false
+
+
+func _export() -> void:
+	var level := sample()
+	var doc := EditorDocument.new(level)
+	doc.place("walker", Vector2i(30, 23))
+	doc.place("bulwark", Vector2i(95, 23))
+	var err := LevelCompiler.new().export_scene(level, EXPORT_PATH)
+	check("export writes a stage scene", err == OK and ResourceLoader.exists(EXPORT_PATH), error_string(err))
+	var packed := ResourceLoader.load(EXPORT_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as PackedScene
+	var scene := packed.instantiate() if packed else null
+	check("it loads with the stage's parts", is_script(scene, "res://src/level/level.gd") and scene.has_node(^"Tiles") and scene.has_node(^"PlayerSpawn")
+		and scene.has_node(^"Walker1") and scene.has_node(^"BossArena/Bulwark") and scene.has_node(^"BossArena/Exit")
+		and (scene.get_node(^"Tiles") as TileMapLayer).get_used_cells().size() == 108 * 6)
+	check("its ladders know their tile layer", scene and scene.get_node(^"Ladders").get(&"tile_layer") == scene.get_node(^"Tiles"))
+	if scene:
+		root.add_child(scene)
+		check("and it runs as a stage", scene.get_node_or_null(^"Player") != null and scene.get_node_or_null(^"HUD") != null)
+		scene.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(EXPORT_PATH))
+	state.autosave = false

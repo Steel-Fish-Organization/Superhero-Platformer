@@ -65,3 +65,21 @@ Working as intended for testing (Dec 2026), but may change.
       pauses too, and the title screen says so.
 - [ ] **Saves on the web** live in the browser. A player who clears site data, or
       plays in a private window, starts over.
+
+## Level editor
+
+Built Dec 2026; see [level-editor.md](level-editor.md). Things it doesn't do yet:
+
+- [ ] **Copy and paste.** No area selection or moving several things at once;
+      Ctrl+D duplicates one thing.
+- [ ] **The far background only shows in play.** The editor shows a flat colour.
+- [ ] **No in-game hint that an enemy carries an item.** The editor shows it;
+      Mario Maker shows it in play too.
+- [ ] **Boss rooms:** shutter on the left only, no walk-on mid-boss room, boss
+      stats not editable.
+- [ ] **Hazard strips are one tile tall** per painted row.
+- [ ] **The theme art is placeholder**, drawn by `tools/gen_theme_tiles.gd`,
+      until the real tiles are made. Swapping in real art means replacing rows
+      1–5 of `assets/greybox/tiles.png`, keeping the column layout.
+- [ ] **In the theme gallery, the fire back wall hides most of the fire
+      backdrop.** Worth checking how much back wall a fire stage wants.

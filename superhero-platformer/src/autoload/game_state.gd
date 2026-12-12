@@ -484,6 +484,41 @@ func load_game() -> bool:
 	return true
 
 
+## Everything a stage can change, in memory, for the level editor: a playtest
+## takes a snapshot first and puts it back after, so testing a level never
+## touches the player's progress. Add a field here when you add one above.
+func snapshot() -> Dictionary:
+	return {
+		"stages": stages.duplicate(true), "outcomes": outcomes.duplicate(true),
+		"letters": letters.duplicate(), "path_history": path_history.duplicate(),
+		"path_stages": path_stages.duplicate(), "run_active": run_active,
+		"endings_seen": endings_seen.duplicate(), "arrived_as": arrived_as,
+		"unlocked": unlocked.duplicate(), "current_stage_id": current_stage_id,
+		"lives": lives, "tanks": tanks, "special_weapon": special_weapon,
+		"special_energy": special_energy, "autosave": autosave,
+	}
+
+
+func restore(snap: Dictionary) -> void:
+	stages = (snap["stages"] as Dictionary).duplicate(true)
+	outcomes = (snap["outcomes"] as Dictionary).duplicate(true)
+	letters.assign(snap["letters"])
+	path_history.assign(snap["path_history"])
+	path_stages.assign(snap["path_stages"])
+	run_active = snap["run_active"]
+	endings_seen.assign(snap["endings_seen"])
+	arrived_as = snap["arrived_as"]
+	unlocked.assign(snap["unlocked"])
+	current_stage_id = snap["current_stage_id"]
+	lives = snap["lives"]
+	tanks = snap["tanks"]
+	special_weapon = snap["special_weapon"]
+	special_energy = snap["special_energy"]
+	autosave = snap["autosave"]
+	lives_changed.emit(lives)
+	tanks_changed.emit(tanks)
+
+
 ## Saves what's worth keeping and closes the game. The pause menu and the game
 ## over screen call this.
 func quit_game() -> void:

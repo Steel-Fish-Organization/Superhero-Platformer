@@ -8,7 +8,8 @@ extends CanvasLayer
 ## and choose with the keys. Picking a weapon equips it and resumes. Using a tank
 ## refills health and leaves the menu open. TITLE SCREEN and QUIT GAME ask twice,
 ## since both give up the stage in progress. QUIT GAME isn't offered on the web
-## build. Pause again to resume without changing anything.
+## build. Pause again to resume without changing anything. In a level editor
+## playtest, BACK TO EDITOR takes the place of both: it ends the test at once.
 ##
 ## The Level adds one to every stage. Drawn with draw_* like the HUD, so it all
 ## lands on whole pixels at 432x240.
@@ -29,7 +30,8 @@ const ROW_HEIGHT := 15.0
 var is_open := false
 var cursor := 0
 ## One entry per selectable row: {"kind": "weapon", "index": i}, {"kind": "tank"},
-## {"kind": "options"}, {"kind": "title"} or {"kind": "quit"}.
+## {"kind": "options"}, {"kind": "title"}, {"kind": "quit"} or, in a level
+## editor playtest, {"kind": "editor"}.
 var rows: Array[Dictionary] = []
 ## TITLE SCREEN or QUIT GAME, whichever the cursor is on, was chosen once;
 ## choosing it again leaves. Moving the cursor or closing the menu calls it off.
@@ -168,6 +170,10 @@ func _build_rows() -> void:
 			rows.append({"kind": "weapon", "index": i})
 	rows.append({"kind": "tank"})
 	rows.append({"kind": "options"})
+	# A playtest goes back to the editor, never to the title or out of the game.
+	if _playtest():
+		rows.append({"kind": "editor"})
+		return
 	rows.append({"kind": "title"})
 	if Settings.can_quit():
 		rows.append({"kind": "quit"})
@@ -188,6 +194,8 @@ func choose() -> void:
 			use_tank()
 		"options":
 			open_options()
+		"editor":
+			back_to_editor()
 		"title", "quit":
 			if not quit_armed:
 				quit_armed = true
@@ -227,6 +235,20 @@ func goto_title() -> void:
 	router.goto_title()
 
 
+## The level editor's playtest running this level, if any.
+func _playtest() -> Node:
+	return get_tree().get_first_node_in_group(&"editor_playtest") if is_inside_tree() else null
+
+
+## Ends a level editor playtest.
+func back_to_editor() -> void:
+	var playtest := _playtest()
+	close()
+	if playtest:
+		# Deferred: this runs inside the pause menu's own input handling.
+		playtest.call_deferred(&"back", "menu")
+
+
 ## Saves and closes the game. Separate so tests can stop short of it.
 func quit_game() -> void:
 	var state := _state()
@@ -262,7 +284,7 @@ func row_y(i: int) -> float:
 	for j in i + 1:
 		if rows[j]["kind"] == "tank" and no_special:
 			y += ROW_HEIGHT
-		if rows[j]["kind"] == "title":
+		if rows[j]["kind"] in ["title", "editor"]:
 			y += 6.0
 	return y
 
@@ -309,6 +331,8 @@ func _draw_menu() -> void:
 				_canvas.draw_string(font, Vector2(x, y), "ENERGY TANK  x%d" % tanks, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, colour)
 			"options":
 				_canvas.draw_string(font, Vector2(x, y), "OPTIONS", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR if selected else TEXT)
+			"editor":
+				_canvas.draw_string(font, Vector2(x, y), "BACK TO EDITOR", HORIZONTAL_ALIGNMENT_LEFT, -1, 8, CURSOR if selected else TEXT)
 			"title", "quit":
 				var quits: bool = row["kind"] == "quit"
 				if quit_armed and selected:

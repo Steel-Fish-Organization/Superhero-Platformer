@@ -101,8 +101,11 @@ src/cutscenes/        comic-page outros: cutscene.gd, comic_panel.gd      ~290
 src/weapons/          pulse.tres, bomb.tres, ricochet.tres  <- drag these around
 src/projectiles/      the scenes those weapons fire
 src/fx/               enemy death explosion
+src/editor/           the in-game level editor (see docs/level-editor.md)
+src/hazards/          water, currents, springs, icicles, fire bars
 levels/greybox.tscn
-assets/greybox/       flat placeholder art + the 8x8 tileset
+levels/editor/        levels made in the level editor (JSON)
+assets/greybox/       placeholder art + the 8x8 tileset: greybox and five themes
 assets/sprites/       enemy and explosion art (from the reference branch)
 tools/                art and level generators (you never need to open these)
 ```
@@ -478,6 +481,9 @@ godot --headless --fixed-fps 60 --path . --script tools/tests/test_hanging.gd
 | `test_undercity` | the dark-path second stage and its boss, Broodmother |
 | `test_power_plant` | the last stage: the platform, the drop shaft, the breaker, the spike hooks |
 | `test_bosses` | Bulwark, from the shutter to the win, and a fight called off by a death |
+| `test_kit` | the theme tiles, every hazard, ice, water, currents, springs, items carried by enemies |
+| `test_editor` | the level editor: data, painting, undo, rooms, compiling a level and playing it, export |
+| `test_editor_ui` | the level editor through real mouse and keyboard input |
 | `smoke_prototype` | plays the prototype from title to title, once down each branch |
 | `smoke_route` | walks a run through the full game's graph |
 

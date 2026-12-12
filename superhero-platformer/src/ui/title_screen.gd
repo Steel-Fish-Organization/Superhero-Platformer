@@ -11,6 +11,7 @@ extends MenuScreen
 const BACKDROP := preload("res://assets/background/sindrehsoereide-comicbook-4785537_640.jpg")
 const MUSIC := preload("res://assets/8Bit-Sounds/Songs/Menu Theme.mp3")
 const MUSIC_VOLUME_DB := -10.0
+const EDITOR_SCENE := "res://src/editor/level_editor.tscn"
 ## The controls strip along the bottom, built from the current key bindings.
 const CONTROLS := [
 	[["MOVE", [&"move_left", &"move_right"]], ["JUMP", [&"jump"]], ["FIRE", [&"fire"]], ["SLIDE", [&"slide"]]],
@@ -63,16 +64,25 @@ func start() -> void:
 	queue_redraw()
 
 
+## The level editor is a tool for making the game, so players don't see it.
+func has_level_editor() -> bool:
+	return OS.is_debug_build() and ResourceLoader.exists(EDITOR_SCENE)
+
+
 func has_run() -> bool:
 	return _state != null and _state.run_active
 
 
 func rebuild() -> void:
 	options = ["NEW GAME", "OPTIONS"]
+	if has_level_editor():
+		options.append("LEVEL EDITOR")
 	if Settings.can_quit():
 		options.append("QUIT GAME")
 	if has_run():
 		options.push_front("CONTINUE")
+	# Five rows don't fit above the controls strip at the usual height.
+	first_row_y = 136.0 if options.size() <= 4 else 124.0
 	cursor = 0
 	new_game_armed = false
 	queue_redraw()
@@ -98,6 +108,8 @@ func _on_chosen(index: int) -> bool:
 		"OPTIONS":
 			open_options()
 			return false
+		"LEVEL EDITOR":
+			router.change_scene(EDITOR_SCENE)
 		"QUIT GAME":
 			_state.quit_game()
 	return true
@@ -138,6 +150,8 @@ func hint() -> String:
 		"CONTINUE":
 			var stage: StringName = _state.resume_stage()
 			return "the ending" if stage == &"" else String(_state.graph.display_name(stage)).to_lower()
+		"LEVEL EDITOR":
+			return "make and test levels"
 		"NEW GAME":
 			if new_game_armed:
 				return "this ends your current run - press again to start over"

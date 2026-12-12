@@ -41,6 +41,16 @@ const PLAYER_CENTRE := Vector2(0, -12)
 ## behind. See Pickup.DROP_WEIGHTS for what it leaves.
 @export_range(0.0, 1.0, 0.05) var drop_chance := 0.3
 
+@export_group("Carried item")
+## Something this enemy is carrying, Mario Maker style: a Pickup.Kind, or -1
+## for nothing. On death it always drops this instead of rolling for a random
+## drop, and the item stays until taken. Only once per level visit: the
+## EnemyRespawner brings it back empty-handed.
+@export_enum("Nothing:-1", "Health small:0", "Health large:1", "Energy small:2", "Energy large:3",
+	"Extra life:4", "Energy tank:5", "Special canister:6") var carries := -1
+## With carries = SPECIAL, the canister's weapon (a .tres from src/weapons/).
+@export var carries_special: Weapon
+
 var health := 0
 var facing := -1
 var player: Node2D
@@ -170,16 +180,31 @@ func die() -> void:
 	queue_free()
 
 
-## Rolls for a drop, and leaves it where we died. Deferred: deaths happen inside
-## physics callbacks, where new areas can't be added.
+## Drops what we were carrying, or rolls for a drop, and leaves it where we
+## died. Deferred: deaths happen inside physics callbacks, where new areas
+## can't be added.
 func _drop_something() -> void:
 	var parent := get_parent()
 	if parent == null:
+		return
+	if carries >= 0:
+		parent.add_child.call_deferred(_make_carried_drop())
 		return
 	var kind := Pickup.roll_drop(drop_chance)
 	if kind < 0:
 		return
 	parent.add_child.call_deferred(Pickup.make_drop(kind, global_position + Vector2(0.0, -2.0)))
+
+
+## What we were carrying, dropped where we died: it falls to the floor and
+## never times out.
+func _make_carried_drop() -> Pickup:
+	var item := Pickup.make_drop(carries, global_position + Vector2(0.0, -2.0))
+	item.lifetime = 0.0
+	if carries == Pickup.Kind.SPECIAL:
+		item.special = carries_special
+	item.add_to_group(&"carried_drops")
+	return item
 
 
 ## Read by the player's hurtbox while touching us.

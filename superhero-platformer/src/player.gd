@@ -138,6 +138,28 @@ const SPECIAL := 1
 @export var invuln_time := 1.2
 @export var knockback := 55.0
 
+@export_group("Environment")
+## None of these do anything on ordinary ground in open air. Water and currents
+## are zones in src/hazards/ that tell the hero when they're inside; ice is a
+## floor tile whose "surface" custom data is 1 (SURFACE_ICE).
+## Underwater, Mega Man style: gravity is multiplied by this, so the same jump
+## goes much higher and hangs longer. Walking speed doesn't change.
+@export var water_gravity_scale := 0.6
+## Fastest you sink underwater.
+@export var water_max_fall := 150.0
+## On ice, walking speeds up at this rate (px/s per second) instead of at once...
+@export var ice_accel := 240.0
+## ...and slows down, or turns round, at this one: let go and you slide.
+@export var ice_decel := 160.0
+## Holding jump as a spring throws you adds this share to its height.
+@export var spring_hold_bonus := 0.25
+## Walking against a current, it pushes you back no faster than this share of
+## run_speed -- so even a strong one can be walked against, slowly.
+@export var current_walk_cap := 0.75
+
+## The "surface" custom data value of an icy floor tile.
+const SURFACE_ICE := 1
+
 const MID_CHARGE_TINT := Color(1.35, 1.35, 1.6)
 const FULL_CHARGE_TINT := Color(1.7, 1.9, 2.2)
 ## Shoulder height while crouched or sliding, where low shots come from.
@@ -233,6 +255,12 @@ var _hurt_stand: Shape2D
 var _hurt_low: RectangleShape2D
 var _hurt_stand_y := 0.0
 var _hurt_low_y := 0.0
+## True while the hero's middle is inside a water zone.
+var in_water := false
+## The "surface" custom data of the floor tile underfoot: 0 normal, 1 ice.
+var floor_surface := 0
+## Water and current zones the hero is touching, in the order entered.
+var _env_zones: Array[Area2D] = []
 
 @onready var anim_spr: AnimatedSprite2D = $AnimatedSprite
 @onready var stand_shape: CollisionShape2D = $StandShape
@@ -286,6 +314,7 @@ func _input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
+	_update_environment()
 
 	# A free respawn is a testing aid: debug builds only, so a player can't
 	# skip the life it would cost.
@@ -327,6 +356,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_walk(delta)
 
+	_read_floor_surface()
+	_apply_current(delta)
 	_check_landing()
 	_update_aim()
 	_handle_firing(delta)
@@ -343,11 +374,11 @@ func _walk(delta: float) -> void:
 	
 	if Input.is_action_pressed("run"):
 		# run if run key is pressed
-		velocity.x = input_x * run_speed * 2
+		velocity.x = _steer_x(input_x * run_speed * 2, delta)
 	else:
 		# walk if run key is not pressed
-		velocity.x = input_x * run_speed
-	velocity.y = minf(velocity.y + gravity * delta, max_fall)
+		velocity.x = _steer_x(input_x * run_speed, delta)
+	velocity.y = _fall_step(delta)
 
 	# On the ground, holding down always means crouching, from the very first
 	# frame -- unless you're standing on top of a ladder, where it climbs down.
@@ -405,6 +436,147 @@ func _jump() -> void:
 	_coyote = 0.0
 	_jump_cut_used = false
 	$SFX/SndJump.play()
+
+
+# ---------------------------------------------------------------------------
+# environment: water, currents, ice and springs
+# ---------------------------------------------------------------------------
+# Every hook below hands back exactly what the movement code did before unless
+# the hero is in water, in a current, on ice, or on a spring.
+
+## Water and current zones (src/hazards/) call these as the hero touches them
+## and leaves them.
+func add_environment_zone(zone: Area2D) -> void:
+	if not _env_zones.has(zone):
+		_env_zones.append(zone)
+
+
+func remove_environment_zone(zone: Area2D) -> void:
+	_env_zones.erase(zone)
+
+
+## Gravity for one frame: the old `minf(velocity.y + gravity * delta, max_fall)`,
+## made lighter and slower underwater.
+func _fall_step(delta: float) -> float:
+	return minf(velocity.y + _gravity_now() * delta, _max_fall_now())
+
+
+func _gravity_now() -> float:
+	return gravity * water_gravity_scale if in_water else gravity
+
+
+func _max_fall_now() -> float:
+	return minf(max_fall, water_max_fall) if in_water else max_fall
+
+
+## Ground speed this frame, given the speed the input asks for. Anywhere but on
+## ice that's simply `target`; on ice it gets there slowly, Mario style.
+func _steer_x(target: float, delta: float) -> float:
+	if floor_surface != SURFACE_ICE or not is_on_floor():
+		return target
+	var rate := ice_accel
+	if target == 0.0 or (velocity.x != 0.0 and signf(target) != signf(velocity.x)):
+		rate = ice_decel
+	return move_toward(velocity.x, target, rate * delta)
+
+
+## The hero's middle, which is what has to be underwater to swim.
+func _env_point() -> Vector2:
+	return global_position + Vector2(0.0, -STAND_SIZE.y * 0.5)
+
+
+## Works out `in_water` from the zones being touched.
+func _update_environment() -> void:
+	in_water = false
+	var point := _env_point()
+	for zone in _env_zones.duplicate():
+		if not is_instance_valid(zone) or not zone.is_inside_tree():
+			_env_zones.erase(zone)
+		elif zone.is_in_group(&"water_zones") and zone.call(&"contains_point", point):
+			in_water = true
+
+
+## The push of the current the hero is in: the one around their middle, or
+## failing that the last one they touched.
+func current_push() -> Vector2:
+	var last := Vector2.ZERO
+	var point := _env_point()
+	for zone in _env_zones:
+		if not is_instance_valid(zone) or not zone.is_in_group(&"current_zones"):
+			continue
+		if zone.call(&"contains_point", point):
+			return zone.get(&"push")
+		last = zone.get(&"push")
+	return last
+
+
+## A current carries the hero along on top of whatever they're doing. It's a
+## separate move, so it never builds up in `velocity` and never changes a jump.
+func _apply_current(delta: float) -> void:
+	if climbing or hanging or _env_zones.is_empty():
+		return
+	var push := current_push()
+	if push == Vector2.ZERO:
+		return
+	var input_x := _input_x()
+	if input_x != 0.0 and push.x != 0.0 and signf(input_x) != signf(push.x):
+		push.x = signf(push.x) * minf(absf(push.x), run_speed * current_walk_cap)
+	# A current too weak to lift the hero off the ground doesn't.
+	if push.y < 0.0 and is_on_floor() and -push.y < _max_fall_now():
+		push.y = 0.0
+	var hit := move_and_collide(push * delta)
+	if hit:
+		move_and_collide(hit.get_remainder().slide(hit.get_normal()))
+
+
+## Reads the "surface" custom data of the tile under the hero's feet, from the
+## TileMapLayer the floor collision came from.
+func _read_floor_surface() -> void:
+	floor_surface = 0
+	if climbing or hanging or not is_on_floor():
+		return
+	for i in get_slide_collision_count():
+		var hit := get_slide_collision(i)
+		if hit.get_normal().y > -0.5:
+			continue
+		var tiles := hit.get_collider() as TileMapLayer
+		if tiles == null or tiles.tile_set == null:
+			continue
+		var layer := tiles.tile_set.get_custom_data_layer_by_name("surface")
+		if layer < 0:
+			continue
+		# Under the middle first; standing on an edge, whichever foot is on a tile.
+		var feet := global_position.y + 2.0
+		for x in [global_position.x, global_position.x - 5.0, global_position.x + 5.0]:
+			var data := tiles.get_cell_tile_data(tiles.local_to_map(tiles.to_local(Vector2(x, feet))))
+			if data:
+				floor_surface = int(data.get_custom_data_by_layer_id(layer))
+				return
+
+
+## A spring (src/hazards/spring.gd) throws the hero `height` pixels up --
+## a little higher with jump held. Returns false if they can't be thrown now.
+func bounce(height: float) -> bool:
+	if dying or frozen or climbing or hanging:
+		return false
+	if Input.is_action_pressed(&"jump"):
+		height *= 1.0 + spring_hold_bonus
+	if (sliding or crouching) and _has_headroom():
+		sliding = false
+		crouching = false
+		_set_shape(false)
+	dashing = false
+	# The speed that peaks `height` above here, stepped the way _fall_step steps
+	# it (v -= g*dt, then move): v*v/2g alone comes up about v*dt/2 short.
+	var g := _gravity_now()
+	var half_step := g / Engine.physics_ticks_per_second * 0.5
+	velocity.y = -(half_step + sqrt(half_step * half_step + 2.0 * g * maxf(height, 0.0)))
+	# Letting go of jump doesn't cut a spring's throw short.
+	_jump_cut_used = true
+	_jump_buffer = 0.0
+	_coyote = 0.0
+	_reset_air_moves()
+	return true
 
 
 # ---------------------------------------------------------------------------
@@ -497,8 +669,8 @@ func _crouch(delta: float) -> void:
 
 	if input_x != 0.0:
 		facing = int(input_x)
-	velocity.x = 0.0
-	velocity.y = minf(velocity.y + gravity * delta, max_fall)
+	velocity.x = _steer_x(0.0, delta)
+	velocity.y = _fall_step(delta)
 
 	if _slide_buffer > 0.0 and _slide_cooldown <= 0.0 and is_on_floor():
 		_start_slide(input_x)
@@ -523,7 +695,7 @@ func _start_slide(dir_x: float) -> void:
 func _slide(delta: float) -> void:
 	_slide_timer -= delta
 	velocity.x = slide_speed * _slide_dir
-	velocity.y = minf(velocity.y + gravity * delta, max_fall)
+	velocity.y = _fall_step(delta)
 	move_and_slide()
 
 	var cancelled := Input.is_action_just_pressed(&"jump") and not Input.is_action_pressed(&"move_down")
@@ -1105,7 +1277,7 @@ func take_damage(amount: int, from: Node = null) -> bool:
 ## Knocked back and not steering, until the stun runs out.
 func _hurt(delta: float) -> void:
 	_hurt_timer -= delta
-	velocity.y = minf(velocity.y + gravity * delta, max_fall)
+	velocity.y = _fall_step(delta)
 	velocity.x = move_toward(velocity.x, 0.0, 240.0 * delta)
 	move_and_slide()
 
@@ -1174,7 +1346,7 @@ func _finish_death() -> void:
 
 ## Still falls if killed in mid-air, but takes no input.
 func _dying(delta: float) -> void:
-	velocity.y = minf(velocity.y + gravity * delta, max_fall)
+	velocity.y = _fall_step(delta)
 	move_and_slide()
 
 

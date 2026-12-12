@@ -112,11 +112,12 @@ func step(f: int) -> bool:
 		10:
 			state.reset(true)
 			var screen := title()
-			check("a fresh save offers a new game, options and quit", screen.options == ["NEW GAME", "OPTIONS", "QUIT GAME"], str(screen.options))
+			# Debug builds (every test run) add LEVEL EDITOR before QUIT GAME.
+			check("a fresh save offers a new game, options, the level editor and quit", screen.options == ["NEW GAME", "OPTIONS", "LEVEL EDITOR", "QUIT GAME"], str(screen.options))
 			screen.free()
 			play(["H"])
 			screen = title()
-			check("a run under way adds continue, on top", screen.options == ["CONTINUE", "NEW GAME", "OPTIONS", "QUIT GAME"]
+			check("a run under way adds continue, on top", screen.options == ["CONTINUE", "NEW GAME", "OPTIONS", "LEVEL EDITOR", "QUIT GAME"]
 				and screen.cursor == 0)
 			check("and says where it picks up", screen.hint() == "rooftops", screen.hint())
 			screen.move_cursor(1)
@@ -126,9 +127,10 @@ func step(f: int) -> bool:
 			screen.move_cursor(0)
 			check("moving away calls it off", not screen.new_game_armed)
 			screen.size = Vector2(432, 240)
-			check("the mouse finds rows", screen.row_at(Vector2(216, 133)) == 0
-				and screen.row_at(Vector2(216, 165)) == 2 and screen.row_at(Vector2(216, 60)) == -1
-				and screen.row_at(Vector2(20, 133)) == -1)
+			# Five rows start a row higher (first_row_y 124) to clear the controls strip.
+			check("the mouse finds rows", screen.row_at(Vector2(216, 121)) == 0
+				and screen.row_at(Vector2(216, 153)) == 2 and screen.row_at(Vector2(216, 60)) == -1
+				and screen.row_at(Vector2(20, 121)) == -1)
 			screen.free()
 
 		# ---- the ending card ----------------------------------------------------
