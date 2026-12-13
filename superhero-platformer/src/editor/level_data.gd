@@ -5,12 +5,14 @@ extends RefCounted
 ## turned into a playable Level by LevelCompiler.
 ##
 ## Cells are Vector2i tile coordinates, 0,0 at the top-left of the first screen.
-## One screen is 54 x 30 tiles of 8 px.
+## One screen is 27 x 15 tiles of 16 px (Grid).
 
-## 2: rooms are a list of drawn rooms. Version 1 files (room breaks and
-## vertical shafts) are converted when they're read.
-const VERSION := 2
-const SCREEN := Vector2i(54, 30)
+## 3: the 16 px grid. Files from the 8 px grid (versions 1 and 2) are converted
+## when they're read (EditorMigration), and `converted_from_8px` is set so the
+## editor can say so. Version 2 made rooms a list of drawn rooms; version 1
+## files (room breaks and vertical shafts) are converted too.
+const VERSION := 3
+const SCREEN := Grid.SCREEN
 const MAX_SCREENS := Vector2i(24, 12)
 const LAYER_NAMES: Array[String] = ["tiles", "background", "hazards", "water", "currents"]
 
@@ -49,6 +51,9 @@ var settings := {"current_speed": 60.0}
 var stage := {}
 ## Where the editor's view was, so reopening a level puts you back there.
 var view := {}
+## Set by from_dict() when the file was on the old 8 px grid and was converted:
+## the level should be checked over before it's saved.
+var converted_from_8px := false
 
 var _next_uid := 1
 
@@ -254,7 +259,7 @@ func drawn_room_index(screen: Vector2i) -> int:
 ## The room (from compute_rooms) holding a pixel point, or {}.
 static func room_at(list: Array[Dictionary], point: Vector2) -> Dictionary:
 	for room in list:
-		var rect := Rect2(Vector2(room["cell"] * SCREEN * 8), Vector2(room["screens"] * SCREEN * 8))
+		var rect := Rect2(Vector2(room["cell"] * SCREEN * Grid.T), Vector2(room["screens"] * SCREEN * Grid.T))
 		if rect.has_point(point):
 			return room
 	return {}
@@ -432,12 +437,16 @@ func to_dict() -> Dictionary:
 
 ## Reads a level file's contents. Unknown keys are ignored; a newer version
 ## than this editor knows is refused. Returns "" or what went wrong.
-func from_dict(data: Dictionary) -> String:
+func from_dict(source: Dictionary) -> String:
+	var data := source
 	var version := int(data.get("version", 0))
 	if version < 1:
 		return "Not a level file (no version)."
 	if version > VERSION:
 		return "This level was saved by a newer editor (version %d)." % version
+	converted_from_8px = version < 3
+	if converted_from_8px:
+		data = EditorMigration.migrate(source)
 	name = String(data.get("name", "Untitled"))
 	id = sanitize_id(String(data.get("id", name)))
 	theme = String(data.get("theme", "greybox"))
@@ -583,6 +592,7 @@ static func load_file(path: String, errors: Array = []) -> EditorLevel:
 func duplicate_level() -> EditorLevel:
 	var copy := EditorLevel.new()
 	copy.from_dict(to_dict())
+	copy.converted_from_8px = converted_from_8px
 	return copy
 
 

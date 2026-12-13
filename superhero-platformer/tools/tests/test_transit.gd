@@ -11,8 +11,9 @@ extends RouteTest
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_transit.gd
 
-const FA := 24
-const F := 54
+const FA := 12     # the concourse's floor row (y 192)
+const F := 27      # the platforms' floor row (y 432)
+const T := Grid.T
 
 var arena: BossArena
 var hud: Node
@@ -118,28 +119,28 @@ func _rescue(t: int, display_name: String, at: Vector2) -> String:
 
 
 func _otis(t: int) -> String:
-	return _rescue(t, "Otis", px(12, FA))
+	return _rescue(t, "Otis", px(6, FA))
 
 
 func _fare_gates(t: int) -> String:
 	match t:
-		0: place(px(26, FA))
+		0: place(px(13, FA))
 		2: press(&"move_right")
 	# Slide, and slide again if it stopped short inside.
 	if t % 30 == 4:
 		press(&"slide")
 	if t % 30 == 8:
 		release(&"slide")
-	if player.global_position.x > 35 * 8 and not player.sliding and not player.crouching:
+	if player.global_position.x > 17.5 * T and not player.sliding and not player.crouching:
 		return "PASS"
 	return "FAIL: " + where() if t > 300 else ""
 
 
 func _ladder_down(t: int) -> String:
 	match t:
-		0: place(px(48, FA))
+		0: place(px(24, FA))
 		2: press(&"move_down")
-	if t > 10 and not player.climbing and player.is_on_floor() and absf(player.global_position.y - F * 8) < 1.0:
+	if t > 10 and not player.climbing and player.is_on_floor() and absf(player.global_position.y - F * T) < 1.0:
 		return "PASS" if camera.current.name == "RoomB" else "FAIL: down, but the camera's in " + camera.current.name
 	return "FAIL: " + where() if t > 900 else ""
 
@@ -147,9 +148,9 @@ func _ladder_down(t: int) -> String:
 ## Climbs down to just below the catwalk, then jumps off the ladder to the left.
 func _catwalk(t: int) -> String:
 	match t:
-		0: place(px(48, FA))
+		0: place(px(24, FA))
 		2: press(&"move_down")
-	if not s.has("jumped") and player.climbing and player.global_position.y >= 44 * 8:
+	if not s.has("jumped") and player.climbing and player.global_position.y >= 22 * T:
 		s["jumped"] = t
 		release(&"move_down")
 		press(&"move_left")
@@ -158,9 +159,9 @@ func _catwalk(t: int) -> String:
 	if got:
 		release(&"move_left")
 	if got and player.is_on_floor():
-		return "PASS" if absf(player.global_position.y - 41 * 8) < 1.0 and player.special_weapon().id == &"ricochet" \
+		return "PASS" if absf(player.global_position.y - 20 * T) < 1.0 and player.special_weapon().id == &"ricochet" \
 			else "FAIL: got them, but " + where()
-	if s.has("jumped") and t > s["jumped"] + 6 and not player.climbing and player.is_on_floor() and absf(player.global_position.y - 41 * 8) > 1.0:
+	if s.has("jumped") and t > s["jumped"] + 6 and not player.climbing and player.is_on_floor() and absf(player.global_position.y - 20 * T) > 1.0:
 		return "FAIL: missed the catwalk, " + where()
 	return "FAIL: " + where() if t > 900 else ""
 
@@ -168,10 +169,10 @@ func _catwalk(t: int) -> String:
 ## From the floor under it, a jump doesn't reach the catwalk's underside.
 func _catwalk_from_floor(t: int) -> String:
 	match t:
-		0: place(px(39, F))
+		0: place(px(19, F))
 		2: press(&"jump")
 		3: press(&"move_up")
-	if player.hanging or player.global_position.y < 42 * 8:
+	if player.hanging or player.global_position.y < 21 * T:
 		return "FAIL: got up there from the floor, " + where()
 	if t > 90:
 		return "PASS" if player.is_on_floor() else "FAIL: " + where()
@@ -180,17 +181,17 @@ func _catwalk_from_floor(t: int) -> String:
 
 func _gate_shut(t: int) -> String:
 	match t:
-		0: place(px(72, F))
+		0: place(px(36, F))
 		2: press(&"move_right")
 	if t == 120:
-		return "PASS" if not gate.open and not switch.on and player.global_position.x < 76 * 8 \
+		return "PASS" if not gate.open and not switch.on and player.global_position.x < 38 * T \
 			else "FAIL: gate open %s, %s" % [gate.open, where()]
 	return ""
 
 
 func _switch(t: int) -> String:
 	match t:
-		0: place(px(70, F))
+		0: place(px(35, F))
 		2: press(&"jump")
 	if player.hanging and not s.has("hung"):
 		s["hung"] = t
@@ -204,7 +205,7 @@ func _switch(t: int) -> String:
 	if s.has("dropped") and player.is_on_floor() and not s.has("walking") and gate._t >= 1.0:
 		s["walking"] = true
 		press(&"move_right")
-	if player.global_position.x > 80 * 8:
+	if player.global_position.x > 40 * T:
 		return "PASS" if gate.open and switch.on else "FAIL: through, but gate %s switch %s" % [gate.open, switch.on]
 	if t > 600:
 		return "FAIL: hung %s, switch %s, gate %s, %s" % [s.has("hung"), switch.on, gate.open, where()]
@@ -212,12 +213,12 @@ func _switch(t: int) -> String:
 
 
 func _marta(t: int) -> String:
-	return _rescue(t, "Marta", px(81, F))
+	return _rescue(t, "Marta", px(40, F))
 
 
 func _third_rail(t: int) -> String:
 	match t:
-		0: place(px(124, F - 2))
+		0: place(px(62, F - 1))
 	# Dead: let the death play out, so the next segment starts from a hero
 	# who's back -- and stays back, rather than dying again on the way out.
 	if player.dying and not s.has("dead"):
@@ -241,7 +242,7 @@ func _third_rail(t: int) -> String:
 ## pulling away, the longest wait there can be.
 func _ride_over(t: int, missed: bool) -> String:
 	if t == 0:
-		place(px(110, F))
+		place(px(55, F))
 		if missed:
 			cart._t = 0.02
 		return ""
@@ -251,15 +252,15 @@ func _ride_over(t: int, missed: bool) -> String:
 		if not s.has("walking") and cart.position.x < home + 2.0:
 			s["walking"] = true
 			press(&"move_right")
-		if s.has("walking") and player.is_on_floor() and player.global_position.x > 115 * 8:
+		if s.has("walking") and player.is_on_floor() and player.global_position.x > 57.5 * T:
 			s["on"] = t
 			release(&"move_right")
 	elif not s.has("off") and cart.position.x > far - 2.0:
 		s["off"] = t
 		press(&"move_right")
-	if player.dying or player.global_position.y > (F + 1) * 8:
+	if player.dying or player.global_position.y > F * T + 8:
 		return "FAIL: fell, " + where()
-	if s.has("off") and player.is_on_floor() and player.global_position.x > 155 * 8:
+	if s.has("off") and player.is_on_floor() and player.global_position.x > 77.5 * T:
 		return "PASS"
 	return "FAIL: " + where() if t > 1500 else ""
 
@@ -288,7 +289,7 @@ func _lou(t: int) -> String:
 		press(&"move_right")
 	if t == s["walk"] + 1 and lou.state != Civilian.State.TRAPPED:
 		return "FAIL: Lou's already %d" % lou.state
-	if player.global_position.x >= 157 * 8 and not s.has("asked"):
+	if player.global_position.x >= 78.5 * T and not s.has("asked"):
 		s["asked"] = t
 		release(&"move_right")
 		press(&"interact")
@@ -301,10 +302,10 @@ func _lou(t: int) -> String:
 func _corridor(t: int) -> String:
 	var door: ShutterDoor = node("CorridorDoor")
 	match t:
-		0: place(px(158, F))
+		0: place(px(79, F))
 		2: press(&"move_right")
 	# On past the checkpoint, so a death in the boss room comes back here.
-	if player.global_position.x > 172 * 8 and door.is_shut() and camera.current.name == "RoomD":
+	if player.global_position.x > 86 * T and door.is_shut() and camera.current.name == "RoomD":
 		return "PASS" if node("Checkpoint2").reached else "FAIL: the checkpoint didn't catch"
 	return "FAIL: %s, door %s" % [where(), door.state] if t > 400 else ""
 
@@ -351,7 +352,7 @@ func _dormant(_t: int) -> String:
 
 func _intro(t: int) -> String:
 	match t:
-		0: place(px(208, F))
+		0: place(px(104, F))
 		2: press(&"move_right")
 	if arena.state == BossArena.State.INTRO:
 		var door: ShutterDoor = arena.get_node(^"EntryDoor")
@@ -409,7 +410,7 @@ func _fights(t: int) -> String:
 	var boss = _boss()
 	player._invuln = 1.0
 	if t == 0:
-		teleport(px(242, F))
+		teleport(px(121, F))
 	_watch(boss)
 	if t < 1200:
 		return ""
@@ -438,7 +439,7 @@ func _hook_dodge(t: int) -> String:
 	var hook: Node2D = node("Hook1")
 	if t == 0:
 		boss.clear_shots()
-		teleport(Vector2(hook.global_position.x, F * 8))
+		teleport(Vector2(hook.global_position.x, F * T))
 		return ""
 	if t == 2:
 		press(&"jump")
@@ -463,7 +464,7 @@ func _jump_dodge(t: int) -> String:
 	var boss = _boss()
 	if t == 0:
 		player._invuln = 1.0
-		teleport(px(236, F))
+		teleport(px(118, F))
 		_line_up(boss, true)
 		return ""
 	if t == 30:
@@ -516,7 +517,7 @@ func _enrage(t: int) -> String:
 		hit(boss, boss.health - int(boss.max_health * 0.4))
 		if not boss.enraged:
 			return "FAIL: health %d of %d, not enraged" % [boss.health, boss.max_health]
-		teleport(px(242, F))
+		teleport(px(121, F))
 	_watch(boss)
 	if t < 1200:
 		return ""
@@ -551,7 +552,7 @@ func _reset(t: int) -> String:
 		var ok: bool = arena.state == BossArena.State.WAITING and boss.phase == Boss.Phase.DORMANT \
 			and boss.health == boss.max_health and not boss.visible and not hud.is_showing_boss() \
 			and _sparks() == 0 and boss.live_shots().is_empty() \
-			and player.global_position.x > 162 * 8 and player.global_position.x < 216 * 8
+			and player.global_position.x > 81 * T and player.global_position.x < 108 * T
 		return "PASS" if ok else "FAIL: arena %d, boss phase %d, health %d, sparks %d, %s" % [
 			arena.state, boss.phase, boss.health, _sparks(), where()]
 	return ""

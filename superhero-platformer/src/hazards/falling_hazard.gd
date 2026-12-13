@@ -7,7 +7,7 @@ extends Node2D
 ## lands on, like any hazard. Everything is back in place when the hero
 ## respawns after a death.
 ##
-## Anchor: ceiling. `position` is the top-centre of its cell, (cx*8 + 4, cy*8),
+## Anchor: ceiling. `position` is the top-centre of its cell, (cx*16 + 8, cy*16),
 ## so it hangs from the ceiling tile above.
 ##
 ## Properties: `look` (ICICLE or RUBBLE), `damage` (0 kills), `respawn_time`
@@ -21,7 +21,7 @@ const CIVILIAN_LAYER := 256
 const WORLD_LAYER := 1
 const GRAVITY := 900.0
 const MAX_FALL := 420.0
-const LENGTH := 8.0
+const LENGTH := 14.0
 const GROW_TIME := 0.6
 ## Gives up on a fall this long (nothing underneath).
 const MAX_DROP := 800.0
@@ -65,7 +65,7 @@ func _ready() -> void:
 	_hitbox.monitorable = false
 	var shape := CollisionShape2D.new()
 	var rect := RectangleShape2D.new()
-	rect.size = Vector2(6.0, LENGTH)
+	rect.size = Vector2(8.0, LENGTH)
 	shape.shape = rect
 	shape.position = Vector2(0.0, LENGTH * 0.5)
 	_hitbox.add_child(shape)
@@ -197,7 +197,7 @@ func _draw() -> void:
 	match look:
 		Look.ICICLE:
 			var length := LENGTH * grow
-			var half := 3.0 * maxf(grow, 0.35)
+			var half := 5.0 * maxf(grow, 0.35)
 			draw_colored_polygon(PackedVector2Array([
 				offset + Vector2(-half, 0.0), offset + Vector2(half, 0.0), offset + Vector2(0.0, length)]),
 				Color(0.62, 0.86, 1.0))
@@ -206,7 +206,7 @@ func _draw() -> void:
 				Color(0.36, 0.62, 0.92))
 			draw_line(offset + Vector2(-half + 1.0, 0.5), offset + Vector2(-0.5, length - 2.0), Color.WHITE, 1.0)
 		Look.RUBBLE:
-			var s := grow
+			var s := grow * 2.0
 			var rock := Color(0.55, 0.5, 0.47)
 			var lit := Color(0.75, 0.7, 0.64)
 			var dark := Color(0.32, 0.29, 0.28)

@@ -99,7 +99,7 @@ func key(code: Key, mods := {}) -> void:
 
 ## Where a level cell is on screen.
 func cell_point(cell: Vector2i) -> Vector2:
-	return editor.canvas.get_global_rect().position + editor.canvas.world_to_local(Vector2(cell * 8) + Vector2(4, 4))
+	return editor.canvas.get_global_rect().position + editor.canvas.world_to_local(Grid.centre(cell))
 
 
 ## A level point on screen.
@@ -135,8 +135,9 @@ func step(f: int) -> bool:
 			check("a new level has ground, a start and a goal", editor.doc.level.tiles.size() > 0
 				and not editor.doc.level.start_object().is_empty() and editor.doc.level.objects_of("goal").size() == 1)
 			check("and nothing to complain about", editor.problems.is_empty(), str(editor.problems))
+			check("the editor opens at its default zoom", editor.canvas.zoom == LevelCanvas.DEFAULT_ZOOM)
 			editor.canvas.zoom = 2.0
-			editor.canvas.look_at_point(Vector2(30 * 8, 20 * 8))
+			editor.canvas.look_at_point(Vector2(15 * 16, 10 * 16))
 		4:
 			# ---- the palette -------------------------------------------------
 			click_control(find("Cat_Hazards"))
@@ -146,30 +147,30 @@ func step(f: int) -> bool:
 			check("clicking a palette slot picks the brush", editor.brush == "spikes")
 			check("palette slots have tooltips", (find("Slot_spikes") as Control).tooltip_text.begins_with("Spikes"))
 			# ---- painting with the mouse --------------------------------------
-			var a := cell_point(Vector2i(20, 25))
-			var b := cell_point(Vector2i(26, 25))
+			var a := cell_point(Vector2i(10, 12))
+			var b := cell_point(Vector2i(16, 12))
 			move_to(a)
 			click_at(a, MOUSE_BUTTON_LEFT, true)
 			for i in range(1, 7):
 				move_to(a.lerp(b, i / 6.0), MOUSE_BUTTON_MASK_LEFT)
 			click_at(b, MOUSE_BUTTON_LEFT, false)
-			var painted := range(20, 27).all(func(x: int) -> bool: return editor.doc.level.hazards.has(Vector2i(x, 25)))
+			var painted := range(10, 17).all(func(x: int) -> bool: return editor.doc.level.hazards.has(Vector2i(x, 12)))
 			check("dragging paints every cell on the way", painted and editor.doc.level.hazards.size() == 7, str(editor.doc.level.hazards.keys()))
 			key(KEY_Z, {"ctrl": true})
 			check("Ctrl+Z undoes the whole stroke", editor.doc.level.hazards.is_empty())
 			click_control(find("Redo"))
 			check("the Redo button brings it back", editor.doc.level.hazards.size() == 7)
-			click(cell_point(Vector2i(23, 25)), MOUSE_BUTTON_RIGHT)
-			check("the right button erases", not editor.doc.level.hazards.has(Vector2i(23, 25)) and editor.doc.level.hazards.size() == 6)
+			click(cell_point(Vector2i(13, 12)), MOUSE_BUTTON_RIGHT)
+			check("the right button erases", not editor.doc.level.hazards.has(Vector2i(13, 12)) and editor.doc.level.hazards.size() == 6)
 		6:
 			# ---- an enemy, and an item into it --------------------------------
 			key(KEY_4)
 			check("number keys pick a category", editor.category == "Enemies")
 		7:
 			click_control(find("Slot_walker"))
-			click(cell_point(Vector2i(40, 25)))
+			click(cell_point(Vector2i(20, 12)))
 			var walkers := editor.doc.level.objects_of("walker")
-			check("a click puts the enemy on that cell", walkers.size() == 1 and walkers[0]["cell"] == Vector2i(40, 25))
+			check("a click puts the enemy on that cell", walkers.size() == 1 and walkers[0]["cell"] == Vector2i(20, 12))
 			click_control(find("Cat_Items"))
 		8:
 			check("and opens it in the inspector", editor.selected_uid == editor.doc.level.objects_of("walker")[0]["uid"] and find("Field_carries") != null)
@@ -195,10 +196,10 @@ func step(f: int) -> bool:
 			var at := editor.canvas.get_global_rect().position + editor.canvas.world_to_local(EditorCatalog.object_position(w) + Vector2(0, -4))
 			move_to(at)
 			click_at(at, MOUSE_BUTTON_LEFT, true)
-			var to := at + Vector2(8 * editor.canvas.zoom * 3, 0)
+			var to := at + Vector2(Grid.T * editor.canvas.zoom * 3, 0)
 			move_to(to, MOUSE_BUTTON_MASK_LEFT)
 			click_at(to, MOUSE_BUTTON_LEFT, false)
-			check("dragging a thing moves it", editor.doc.level.objects_of("walker")[0]["cell"] == Vector2i(43, 25),
+			check("dragging a thing moves it, a 16 px cell at a time", editor.doc.level.objects_of("walker")[0]["cell"] == Vector2i(23, 12),
 				str(editor.doc.level.objects_of("walker")[0]["cell"]))
 			key(KEY_DELETE)
 			check("Delete removes the selection", editor.doc.level.objects_of("walker").is_empty())
@@ -210,23 +211,23 @@ func step(f: int) -> bool:
 		11:
 			click_control(find("Slot_solid"))
 			key(KEY_R)
-			var a := cell_point(Vector2i(10, 5))
-			var b := cell_point(Vector2i(14, 7))
+			var a := cell_point(Vector2i(5, 3))
+			var b := cell_point(Vector2i(9, 5))
 			move_to(a)
 			click_at(a, MOUSE_BUTTON_LEFT, true)
 			move_to(b, MOUSE_BUTTON_MASK_LEFT)
 			click_at(b, MOUSE_BUTTON_LEFT, false)
 			var filled := 0
-			for x in range(10, 15):
-				for y in range(5, 8):
+			for x in range(5, 10):
+				for y in range(3, 6):
 					if editor.doc.level.tiles.has(Vector2i(x, y)):
 						filled += 1
 			check("a rectangle drag fills the box", filled == 15, str(filled))
 			move_to(a)
 			click_at(a, MOUSE_BUTTON_RIGHT, true)
-			move_to(cell_point(Vector2i(12, 7)))
-			click_at(cell_point(Vector2i(12, 7)), MOUSE_BUTTON_RIGHT, false)
-			check("a right-drag erases one", not editor.doc.level.tiles.has(Vector2i(11, 6)) and editor.doc.level.tiles.has(Vector2i(14, 6)))
+			move_to(cell_point(Vector2i(7, 5)))
+			click_at(cell_point(Vector2i(7, 5)), MOUSE_BUTTON_RIGHT, false)
+			check("a right-drag erases one", not editor.doc.level.tiles.has(Vector2i(6, 4)) and editor.doc.level.tiles.has(Vector2i(9, 4)))
 			key(KEY_B)
 			# ---- help ------------------------------------------------------------
 			key(KEY_F1)
@@ -295,7 +296,7 @@ func step(f: int) -> bool:
 			check("undo takes every room edit back", JSON.stringify(editor.doc.level.to_dict()) == _rooms_before)
 			key(KEY_B)
 			editor.canvas.zoom = 2.0
-			editor.canvas.look_at_point(Vector2(30 * 8, 20 * 8))
+			editor.canvas.look_at_point(Vector2(15 * 16, 10 * 16))
 		14:
 			# ---- play ------------------------------------------------------------
 			state.lives = 2
@@ -329,12 +330,12 @@ func step(f: int) -> bool:
 			check("the save untouched", state.snapshot() == _before)
 		25:
 			# Play from here: the cell under the mouse.
-			move_to(cell_point(Vector2i(40, 10)))
+			move_to(cell_point(Vector2i(20, 5)))
 			key(KEY_F6)
 		27:
 			player = current_scene.get_node_or_null(^"Player") as CharacterBody2D
 			check("F6 plays from the mouse, on the floor below it", player != null and current_scene != editor
-				and absf(player.global_position.x - (40 * 8 + 4)) < 1.0 and absf(player.global_position.y - 26 * 8) < 1.0,
+				and absf(player.global_position.x - (20 * 16 + 8)) < 1.0 and absf(player.global_position.y - 13 * 16) < 1.0,
 				str(player.global_position) if player else "none")
 			key(KEY_TAB)
 		29:
@@ -352,7 +353,7 @@ func step(f: int) -> bool:
 			click_control(find("Cat_Gizmos"))
 		31:
 			click_control(find("Slot_hook"))
-			click(cell_point(Vector2i(30, 12)))
+			click(cell_point(Vector2i(15, 6)))
 			check("a change marks it unsaved", editor.doc.dirty)
 			key(KEY_N, {"ctrl": true})
 			check("new asks about unsaved changes", editor.dialog_open() and dialog_button("Cancel") != null)
@@ -361,7 +362,7 @@ func step(f: int) -> bool:
 			check("cancel keeps the level", not editor.dialog_open() and editor.doc.level.objects_of("hook").size() == 1)
 			key(KEY_S, {"ctrl": true})
 			check("Ctrl+S saves to its file", not editor.doc.dirty and not editor.dialog_open())
-			editor.doc.place("hook", Vector2i(31, 12))
+			editor.doc.place("hook", Vector2i(16, 6))
 			key(KEY_O, {"ctrl": true})
 			check("open asks about unsaved changes first", editor.dialog_open() and dialog_button("Don't_save") != null)
 		33:
@@ -485,7 +486,7 @@ func step(f: int) -> bool:
 			list.select(at)
 			click_control(dialog_button("Import"))
 			var level := editor.doc.level
-			check("importing opens the stage as an editor level", level.id == "foundry" and level.tiles.size() > 1000
+			check("importing opens the stage as an editor level", level.id == "foundry" and level.tiles.size() > 250
 				and level.rooms.size() == 4 and level.rooms[0]["name"] == "RoomA" and editor.file_path == "" and editor.doc.dirty)
 			check("keeping its things' names, its boss and its route", level.objects.any(func(o: Dictionary) -> bool: return o["props"].get("node_name", "") == "Walker1")
 				and not level.objects_of("hive_guard").is_empty() and level.stage.get("next", {}).get("N") == "transit")

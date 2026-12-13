@@ -7,7 +7,7 @@ extends RouteTest
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_bosses.gd
 
-const F := 54
+const F := 27
 
 var final: BossArena
 var hud: Node
@@ -105,7 +105,7 @@ func _enrage(_t: int) -> String:
 
 func _boss_intro(t: int) -> String:
 	match t:
-		0: place(px(266, F))
+		0: place(px(133, F))
 		2: press(&"move_right")
 	if final.state == BossArena.State.FIGHT:
 		var ok: bool = final.boss.is_fighting() and node("CorridorDoor").is_shut() and final.get_node(^"EntryDoor").is_shut()
@@ -148,7 +148,7 @@ func _boss_reset(t: int) -> String:
 	if t == 8:
 		var ok: bool = final.state == BossArena.State.WAITING and boss.phase == Boss.Phase.DORMANT \
 			and boss.health == boss.max_health and not boss.visible and not hud.is_showing_boss() \
-			and player.global_position.x < 324 * 8
+			and player.global_position.x < 162 * Grid.T
 		return "PASS" if ok else "FAIL: arena %d, boss phase %d, health %d, %s" % [final.state, boss.phase, boss.health, where()]
 	return ""
 

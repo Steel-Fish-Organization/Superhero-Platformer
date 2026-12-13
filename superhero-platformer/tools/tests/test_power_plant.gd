@@ -5,8 +5,9 @@ extends RouteTest
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_power_plant.gd
 
-const FA := 24
-const F := 54
+const FA := 12     # room A's floor row (y 192)
+const F := 27      # the lower rooms' floor row (y 432)
+const T := Grid.T
 
 var platform: Node2D
 
@@ -47,38 +48,38 @@ func _layout(_t: int) -> String:
 ## Steps on at the near end, rides to the far end, steps off.
 func _ride(t: int) -> String:
 	if t == 0:
-		place(px(35, FA))
+		place(px(17, FA))
 		return ""
 	# Wait for the platform to come back to the near end, then walk on.
 	if not s.has("on"):
-		if not s.has("walking") and platform.position.x < 36 * 8 + 18:
+		if not s.has("walking") and platform.position.x < 18 * T + 18:
 			s["walking"] = true
 			press(&"move_right")
-		if s.has("walking") and player.is_on_floor() and player.global_position.x > 38 * 8 + 10:
+		if s.has("walking") and player.is_on_floor() and player.global_position.x > 19 * T + 10:
 			s["on"] = t
 			release(&"move_right")
-	elif not s.has("off") and platform.position.x > 51 * 8 + 14:
+	elif not s.has("off") and platform.position.x > 26 * T + 6:
 		s["off"] = t
 		press(&"move_right")
-	if player.global_position.y > (FA + 8) * 8 or player.dying:
+	if player.global_position.y > (FA + 4) * T or player.dying:
 		return "FAIL: fell " + where()
-	if s.has("off") and player.is_on_floor() and player.global_position.x > 56 * 8:
+	if s.has("off") and player.is_on_floor() and player.global_position.x > 28 * T:
 		return "PASS"
 	return "FAIL: " + where() if t > 900 else ""
 
 
 func _ride_cache(t: int) -> String:
 	if t == 0:
-		place(px(35, FA))
+		place(px(17, FA))
 		return ""
 	if not s.has("on"):
-		if not s.has("walking") and platform.position.x < 36 * 8 + 18:
+		if not s.has("walking") and platform.position.x < 18 * T + 18:
 			s["walking"] = true
 			press(&"move_right")
-		if s.has("walking") and player.is_on_floor() and player.global_position.x > 38 * 8 + 10:
+		if s.has("walking") and player.is_on_floor() and player.global_position.x > 19 * T + 10:
 			s["on"] = t
 			release(&"move_right")
-	elif not s.has("jumped") and platform.position.x > 51 * 8 + 14:
+	elif not s.has("jumped") and platform.position.x > 26 * T + 6:
 		s["jumped"] = t
 		press(&"jump")
 	if state.has_upgrade(&"double_jump"):
@@ -90,52 +91,52 @@ func _ride_cache(t: int) -> String:
 
 func _nell(t: int) -> String:
 	match t:
-		0: place(px(119, FA))
+		0: place(px(59, FA))
 		2: press(&"move_right")
 	if not s.has("turned") and not player.is_on_floor() and t > 4:
 		s["turned"] = true
 		release(&"move_right")
 		press(&"move_left")
 	if landed():
-		return "PASS" if absf(player.global_position.y - 40 * 8) < 1.0 else "FAIL: landed " + where()
+		return "PASS" if absf(player.global_position.y - 20 * T) < 1.0 else "FAIL: landed " + where()
 	return "FAIL: " + where() if t > 300 else ""
 
 
 func _cache_ledge(t: int) -> String:
 	match t:
-		0: place(px(112, FA))
+		0: place(px(56, FA))
 		2:
 			press(&"run")
 			press(&"move_right")
-	if not s.has("jumped") and player.global_position.x >= 121 * 8:
+	if not s.has("jumped") and player.global_position.x >= 60.5 * T:
 		s["jumped"] = true
 		press(&"jump")
 	# Land on the far ledge, and run on along it to the cache.
 	if state.has_upgrade(&"hook_boost"):
-		return "PASS" if absf(player.global_position.y - 34 * 8) < 1.0 else "FAIL: got it from " + where()
-	if landed() and absf(player.global_position.y - 34 * 8) > 1.0:
+		return "PASS" if absf(player.global_position.y - 17 * T) < 1.0 else "FAIL: got it from " + where()
+	if landed() and absf(player.global_position.y - 17 * T) > 1.0:
 		return "FAIL: landed " + where()
 	return "FAIL: " + where() if t > 300 else ""
 
 
 func _drop(t: int) -> String:
 	match t:
-		0: place(px(119, FA))
+		0: place(px(59, FA))
 		2: press(&"move_right")
 	if t > 4 and not player.is_on_floor():
 		release(&"move_right")
 	if landed():
-		return "PASS" if absf(player.global_position.y - F * 8) < 1.0 and camera.current.name == "RoomB" \
+		return "PASS" if absf(player.global_position.y - F * T) < 1.0 and camera.current.name == "RoomB" \
 			else "FAIL: landed " + where()
 	return "FAIL: " + where() if t > 300 else ""
 
 
 func _gate_shut(t: int) -> String:
 	match t:
-		0: place(px(200, F))
+		0: place(px(100, F))
 		2: press(&"move_right")
 	if t == 120:
-		return "PASS" if player.global_position.x < 214 * 8 and camera.current.name == "RoomC" else "FAIL: " + where()
+		return "PASS" if player.global_position.x < 107 * T and camera.current.name == "RoomC" else "FAIL: " + where()
 	return ""
 
 
@@ -143,7 +144,7 @@ func _gate_shut(t: int) -> String:
 func _breaker(t: int) -> String:
 	var breaker: Node2D = node("Breaker1")
 	match t:
-		0: place(px(180, F))
+		0: place(px(90, F))
 		4: press(&"jump")
 	# Thrown: drop off it, and walk through the gate.
 	if breaker.on and player.hanging and not s.has("thrown"):
@@ -162,14 +163,14 @@ func _breaker(t: int) -> String:
 
 
 func _spikes(t: int) -> String:
-	return hook_chain(t, px(224, F), &"move_right", 246, F, 2)
+	return hook_chain(t, px(112, F), &"move_right", 123, F, 2)
 
 
 func _corridor(t: int) -> String:
 	var door: ShutterDoor = node("CorridorDoor")
 	match t:
-		0: place(px(266, F))
+		0: place(px(133, F))
 		2: press(&"move_right")
-	if player.global_position.x > 274 * 8 and door.is_shut() and camera.current.name == "RoomE":
+	if player.global_position.x > 137 * T and door.is_shut() and camera.current.name == "RoomE":
 		return "PASS"
 	return "FAIL: %s, door %s" % [where(), door.state] if t > 400 else ""

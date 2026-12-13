@@ -105,13 +105,15 @@ src/editor/           the in-game level editor (see docs/level-editor.md)
 src/hazards/          water, currents, springs, icicles, fire bars
 levels/greybox.tscn
 levels/editor/        levels made in the level editor (JSON)
-assets/greybox/       placeholder art + the 8x8 tileset: greybox and five themes
+assets/greybox/       placeholder art + the 16x16 tileset: greybox and five themes
 assets/sprites/       enemy and explosion art (from the reference branch)
 tools/                art and level generators (you never need to open these)
 ```
 
-Screen is **432×240**, which is exactly **54×30 tiles** on the 8×8 grid — so
-rooms, walls and room boundaries all land on whole tiles.
+Screen is **432×240**, which is exactly **27×15 tiles** on the 16×16 grid — so
+rooms, walls and room boundaries all land on whole tiles. The tile size lives in
+one place, `src/core/grid.gd`. (The game was on an 8×8 grid until December
+2026; level editor files from then are converted when they're opened.)
 
 ## Ladders
 
@@ -188,9 +190,9 @@ Five rooms, laid out to exercise both transition directions:
   B → E  walk right      (horizontal)
 ```
 
-**Room A** — flat run, 4-tile gap, jump-height ruler (pillars of 2/4/6/8/10
+**Room A** — flat run, 2-tile gap, jump-height ruler (pillars of 1/2/3/4/5
 tiles; it deliberately runs past what the jump reaches so it stays a measuring
-stick while you retune — right now you clear 8 but not 10), a 2-tile slide
+stick while you retune — right now you clear 4 but not 5), a 1-tile slide
 tunnel with someone trapped inside it (slide in, crouch, interact), one-way
 platforms to hang under, a hook over the gap, and a ladder that ends in mid-air.
 
@@ -496,25 +498,22 @@ filling in `step(frame)`.
 ## Regenerating
 
 ```bash
-python tools/gen_greybox.py                              # placeholder art + tileset
-godot --headless --path . --script tools/gen_level.gd    # rebuilds greybox.tscn
-godot --headless --path . --script tools/gen_stubs.gd    # rebuilds the 4 stub stages
-godot --headless --path . --script tools/gen_workshop.gd # rebuilds the workshop bench
-godot --headless --path . --script tools/gen_foundry.gd     # the prototype's first stage
-godot --headless --path . --script tools/gen_rooftops.gd    # second stage, hero path
-godot --headless --path . --script tools/gen_transit.gd     # second stage, neutral path
-godot --headless --path . --script tools/gen_undercity.gd   # second stage, dark path
-godot --headless --path . --script tools/gen_power_plant.gd # the prototype's last stage
+godot --headless --path . --script tools/gen_theme_tiles.gd    # the 16 px tiles + tileset
+godot --headless --path . --import                             # then re-import
+godot --headless --path . --script tools/gen_level.gd          # rebuilds greybox.tscn
+godot --headless --path . --script tools/gen_stubs.gd          # rebuilds the 4 stub stages
+godot --headless --path . --script tools/gen_workshop.gd       # rebuilds the workshop bench
+godot --headless --path . --script tools/gen_theme_gallery.gd  # rebuilds the theme gallery
+godot --headless --path . --script tools/export_editor_levels.gd # the five stages, from levels/editor/*.json
 ```
 
-The level generator **overwrites** `levels/greybox.tscn` — handy while the level
-is throwaway, but stop using it once you start editing the scene in the editor.
-
-> **That point has now passed.** `greybox.tscn` has hand edits the generator
-> doesn't know about: the outro hooked onto the StageGoal, and every civilian's
-> `danger_time` set to 5 seconds. Running `gen_level.gd` today would throw both
-> away. Either port those two changes into the generator, or retire it and edit
-> the scene by hand from here on.
+The generators **overwrite** their scenes. `greybox.tscn` is still built by
+`gen_level.gd` (its outro and five-second danger clocks are in the script), so
+change the script rather than the scene. The five prototype stages live in the
+level editor's files (`levels/editor/*.json`): edit them there, and their old
+generators (`gen_foundry.gd` and the rest) are retired. `tools/gen_greybox.py`
+only matters for the sprites now; it refuses to run without `--force`, because
+its 8 px tiles would overwrite the 16 px ones.
 
 ## Web build (itch.io)
 

@@ -13,7 +13,10 @@ extends Area2D
 ## it switches on, so a fire jet can be timed and a civilian next to one is on a
 ## clock of its own. A FIRE hazard that cycles is the flame jet.
 ##
-## Place it with its origin at the top-left; `size` is in pixels.
+## Place it with its origin at the top-left; `size` is in pixels -- one tile
+## (Grid.T) tall for a strip of cells. Pointed looks (spikes, ice spikes,
+## thorns, urchins) hurt from a little below their tips, so a hero who only
+## grazes a tip isn't punished: see POINT_INSET.
 
 ## Appended only: levels and the level editor's files store these by number.
 enum Look { SPIKES, FIRE, ELECTRIC, LAVA, ICE_SPIKES, THORNS, URCHIN }
@@ -28,8 +31,12 @@ const PLAYER_LAYER := 2
 const CIVILIAN_LAYER := 256    # physics layer 9
 ## How long the warning flicker runs before a cycling hazard switches on.
 const WARN_TIME := 0.5
+## How far below the top of its rect a pointed hazard starts to hurt, as a
+## share of its height, and how far in from each end.
+const POINT_INSET := 0.25
+const SIDE_INSET := 1.0
 
-@export var size := Vector2(32, 8):
+@export var size := Vector2(2 * Grid.T, Grid.T):
 	set(value):
 		size = Vector2(maxf(value.x, 4.0), maxf(value.y, 4.0))
 		_update_shape()
@@ -37,6 +44,7 @@ const WARN_TIME := 0.5
 @export var look := Look.SPIKES:
 	set(value):
 		look = value
+		_update_shape()
 		queue_redraw()
 ## Damage to the hero per touch. 0 = instant death, -1 = the look's default.
 @export var damage := -1
@@ -136,10 +144,21 @@ func _update_shape() -> void:
 			_shape = CollisionShape2D.new()
 			_shape.name = "Shape"
 			add_child(_shape)
+	var hit := hurt_rect()
 	var rect := RectangleShape2D.new()
-	rect.size = size
+	rect.size = hit.size
 	_shape.shape = rect
-	_shape.position = size * 0.5
+	_shape.position = hit.get_center()
+
+
+## The part of the rect that hurts, in local pixels: all of it, less the tips
+## of a pointed look.
+func hurt_rect() -> Rect2:
+	if look in [Look.SPIKES, Look.ICE_SPIKES, Look.THORNS, Look.URCHIN]:
+		var top := size.y * POINT_INSET
+		var side := minf(SIDE_INSET, size.x * 0.25)
+		return Rect2(Vector2(side, top), Vector2(size.x - side * 2.0, size.y - top))
+	return Rect2(Vector2.ZERO, size)
 
 
 func _check_lava_above() -> void:
@@ -159,10 +178,13 @@ func _draw() -> void:
 			var count := maxi(int(size.x / 8.0), 1)
 			var w := size.x / count
 			var colour := Color(0.85, 0.88, 0.95) if lit else Color(0.35, 0.37, 0.45)
+			var shade := Color(0.55, 0.58, 0.7) if lit else Color(0.25, 0.27, 0.34)
 			for i in count:
 				var x := i * w
-				draw_colored_polygon(PackedVector2Array([
-					Vector2(x, size.y), Vector2(x + w * 0.5, 0.0), Vector2(x + w, size.y)]), colour)
+				var tip := Vector2(x + w * 0.5, 0.0)
+				draw_colored_polygon(PackedVector2Array([Vector2(x, size.y), tip, Vector2(x + w * 0.5, size.y)]), colour)
+				draw_colored_polygon(PackedVector2Array([tip, Vector2(x + w, size.y), Vector2(x + w * 0.5, size.y)]), shade)
+			draw_rect(Rect2(Vector2(0.0, size.y - 2.0), Vector2(size.x, 2.0)), shade.darkened(0.35), true)
 		Look.FIRE, Look.ELECTRIC:
 			var hot := Color(1.0, 0.55, 0.2) if look == Look.FIRE else Color(0.5, 0.85, 1.0)
 			var core := Color(1.0, 0.9, 0.5) if look == Look.FIRE else Color(0.9, 0.95, 1.0)
@@ -252,7 +274,7 @@ func _draw_thorns(lit: bool) -> void:
 	var dark := Color(0.3, 0.13, 0.1) if lit else Color(0.2, 0.16, 0.15)
 	var thorn := Color(1.0, 0.94, 0.78) if lit else Color(0.45, 0.45, 0.4)
 	var mid := size.y * 0.55
-	var amp := minf(size.y * 0.3, 3.0)
+	var amp := minf(size.y * 0.3, 4.5)
 	var a := PackedVector2Array()
 	var b := PackedVector2Array()
 	var x := 0.0
@@ -268,7 +290,7 @@ func _draw_thorns(lit: bool) -> void:
 		var on_a := i % 2 == 0
 		var y := mid + sin(x * 0.55 + (0.0 if on_a else 2.4)) * amp
 		var up := i % 4 < 2
-		var tip := Vector2(x, y + (-3.0 if up else 3.0))
+		var tip := Vector2(x, y + (-4.0 if up else 4.0))
 		draw_colored_polygon(PackedVector2Array([Vector2(x - 1.0, y), tip, Vector2(x + 1.0, y)]), thorn)
 		x += 3.0
 		i += 1
@@ -276,7 +298,7 @@ func _draw_thorns(lit: bool) -> void:
 
 ## A row of sea urchins on the bottom of the rect, spines twitching.
 func _draw_urchins(lit: bool) -> void:
-	var count := maxi(int(size.x / 8.0), 1)
+	var count := maxi(int(size.x / float(Grid.T)), 1)
 	var w := size.x / count
 	var body := Color(0.32, 0.12, 0.42) if lit else Color(0.22, 0.16, 0.28)
 	var spine := Color(0.78, 0.55, 0.95) if lit else Color(0.4, 0.34, 0.46)
@@ -287,7 +309,7 @@ func _draw_urchins(lit: bool) -> void:
 		var twitch := 0.6 * sin(_clock * 6.0 + i * 1.7)
 		for s in 8:
 			var ang := TAU * s / 8.0 + 0.2
-			var reach := radius + 2.5 + (twitch if s % 2 == 0 else -twitch)
+			var reach := radius + 3.0 + (twitch if s % 2 == 0 else -twitch)
 			draw_line(c, c + Vector2.from_angle(ang) * reach, spine, 1.0)
 		draw_circle(c, radius, body)
 		draw_rect(Rect2(c + Vector2(-radius * 0.5, -radius * 0.6), Vector2(1, 1)), shine, true)

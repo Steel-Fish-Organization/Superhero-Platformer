@@ -11,13 +11,13 @@ extends SceneTree
 ## WARNING: this OVERWRITES levels/<id>.tscn for every stage listed below. Once
 ## a stub becomes a real level, take it out of this list.
 
-const T := 8
-const SCREEN := Vector2i(54, 30)
+const T := Grid.T
+const SCREEN := Grid.SCREEN
 const SOLID := Vector2i(0, 0)
 const SOLID_TOP := Vector2i(1, 0)
 const BG := Vector2i(5, 0)
-const FLOOR_ROW := 24
-const BOTTOM_ROW := 29
+const FLOOR_ROW := 12
+const BOTTOM_ROW := 14
 
 ## Every stage the graph names that has no content yet. Rooftops, Midnight
 ## Transit and Undercity are real levels now, built by tools/gen_rooftops.gd,
@@ -59,27 +59,27 @@ func _build(id: StringName, display_name: String) -> void:
 	root_node.add_child(tiles)
 
 	for x in range(0, SCREEN.x):
-		for y in range(9, BOTTOM_ROW + 1):
+		for y in range(4, BOTTOM_ROW + 1):
 			bg.set_cell(Vector2i(x, y), 0, BG)
 		for y in range(FLOOR_ROW, BOTTOM_ROW + 1):
 			tiles.set_cell(Vector2i(x, y), 0, SOLID_TOP if y == FLOOR_ROW else SOLID)
 	# end walls, so you can't walk out of the world
-	for y in range(FLOOR_ROW - 6, FLOOR_ROW):
+	for y in range(FLOOR_ROW - 3, FLOOR_ROW):
 		tiles.set_cell(Vector2i(0, y), 0, SOLID)
 		tiles.set_cell(Vector2i(SCREEN.x - 1, y), 0, SOLID)
 
 	_label(display_name)
 	_rooms()
-	_civilian(18, {&"display_name": "Bystander"})
-	_civilian(30, {&"danger_time": 12.0})
+	_civilian(9, {&"display_name": "Bystander"})
+	_civilian(15, {&"danger_time": 12.0})
 	_populations()
-	_add("res://src/level/stage_goal.tscn", "StageGoal", 48)
-	_add("res://src/checkpoint.tscn", "Checkpoint", 6)
+	_add("res://src/level/stage_goal.tscn", "StageGoal", 24)
+	_add("res://src/checkpoint.tscn", "Checkpoint", 3)
 	_rescue_nodes(id)
 
 	var spawn := Marker2D.new()
 	spawn.name = "PlayerSpawn"
-	spawn.position = Vector2(4 * T + T * 0.5, FLOOR_ROW * T)
+	spawn.position = Vector2(2 * T + T * 0.5, FLOOR_ROW * T)
 	root_node.add_child(spawn)
 
 	_assign_owner(root_node, root_node)
@@ -126,11 +126,11 @@ func _civilian(x: int, props := {}) -> void:
 ## finds one more person, a dark arrival finds two walkers in the way.
 func _populations() -> void:
 	var hero := _population("Pop_Hero", ["H"])
-	_add("res://src/rescue/civilian.tscn", "Civilian", 42, {&"display_name": "Witness"}, hero)
+	_add("res://src/rescue/civilian.tscn", "Civilian", 21, {&"display_name": "Witness"}, hero)
 
 	var dark := _population("Pop_Dark", ["D"])
-	_add("res://src/enemies/walker.tscn", "Walker", 24, {}, dark)
-	_add("res://src/enemies/walker.tscn", "Walker", 38, {}, dark)
+	_add("res://src/enemies/walker.tscn", "Walker", 12, {}, dark)
+	_add("res://src/enemies/walker.tscn", "Walker", 19, {}, dark)
 
 
 func _population(name_str: String, paths: Array[String]) -> Node2D:

@@ -1,6 +1,6 @@
 extends Boss
-## HIVE GUARD, the Power Plant's mid-boss: an outsized wasp bot, the kind of
-## room-sized guard Mega Man 2 put in the middle of a stage. It patrols the top
+## HIVE GUARD, the Foundry's boss: an outsized wasp bot, a room-sized guard in
+## the Mega Man 2 mould. It patrols the top
 ## of the room and alternates two attacks:
 ##
 ##   STING  stops, flares (the tell), and fires a fan of stingers at you
@@ -25,6 +25,9 @@ enum Action { PATROL, STING_TELL, DIVE_TELL, DIVE, CLIMB }
 @export_group("Dive")
 @export var dive_speed := 200.0
 @export var climb_speed := 90.0
+## Longest the climb home can take before it gives up and patrols from where
+## it is (patrolling then steers it back into its band anyway).
+@export var climb_time := 4.0
 
 var action := Action.PATROL
 var _timer := 0.0
@@ -63,8 +66,13 @@ func _fight(delta: float) -> void:
 	_anim += delta
 	match action:
 		Action.PATROL:
-			# Side to side across the top of the room, bobbing.
-			if absf(position.x + _dir * patrol_speed * delta - home.x) > patrol_width:
+			# Side to side across the top of the room, bobbing. Outside the band
+			# (a dive can leave it there) it heads back in -- flipping at the
+			# edge from outside would just jitter it in place against a wall.
+			var off := position.x - home.x
+			if absf(off) > patrol_width:
+				_dir = -signf(off)
+			elif absf(off + _dir * patrol_speed * delta) > patrol_width:
 				_dir = -_dir
 			velocity = Vector2(_dir * patrol_speed, (home.y + sin(_anim * 3.0) * 6.0 - position.y) * 4.0)
 			facing = 1 if _dir > 0.0 else -1
@@ -99,11 +107,13 @@ func _fight(delta: float) -> void:
 			velocity = to.normalized() * dive_speed * (1.25 if enraged else 1.0)
 			if to.length() < 6.0 or is_on_floor() or is_on_wall() or _timer <= 0.0:
 				shake(1.5 if is_on_floor() else 0.0)
-				_enter(Action.CLIMB, 0.0)
+				_enter(Action.CLIMB, climb_time)
 		Action.CLIMB:
+			# All the way back to its post, not just back up to its height: a
+			# dive at a hero jumping high can end above home.y, off to one side.
 			_frame(0)
 			velocity = (home - position).normalized() * climb_speed
-			if position.distance_to(home) < 4.0 or position.y <= home.y:
+			if position.distance_to(home) < 4.0 or _timer <= 0.0:
 				_enter(Action.PATROL, timed(patrol_time))
 
 

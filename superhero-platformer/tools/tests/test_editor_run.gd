@@ -43,11 +43,11 @@ func _level() -> EditorLevel:
 	level.id = RUN_ID
 	level.size = Vector2i(1, 1)
 	var doc := EditorDocument.new(level)
-	doc.fill_rect("ground", Rect2i(0, 24, 54, 6))
-	doc.place("start", Vector2i(4, 23))
-	doc.place("goal", Vector2i(40, 23))
-	doc.place("walker", Vector2i(30, 23), {"paths": "D"})
-	doc.place("hopper", Vector2i(32, 23), {"paths": "N"})
+	doc.fill_rect("ground", Rect2i(0, 12, 27, 3))
+	doc.place("start", Vector2i(2, 11))
+	doc.place("goal", Vector2i(20, 11))
+	doc.place("walker", Vector2i(15, 11), {"paths": "D"})
+	doc.place("hopper", Vector2i(16, 11), {"paths": "N"})
 	level.stage = {"graph": "prototype", "name": "RUN TEST", "from": [["transit", "N"]],
 		"next": {"H": "power_plant", "N": "power_plant", "D": "power_plant"}}
 	return level

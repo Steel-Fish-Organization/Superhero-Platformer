@@ -10,8 +10,8 @@ extends RefCounted
 ## up when asked for, so the editor runs before they exist and shows them as
 ## unavailable.
 
-const T := 8
-const SCREEN := Vector2i(54, 30)
+const T := Grid.T
+const SCREEN := Grid.SCREEN
 const TILESET_PATH := "res://assets/greybox/tileset.tres"
 const HAZARD_SCENE := "res://src/level/hazard.tscn"
 const WATER_SCENE := "res://src/hazards/water_zone.tscn"
@@ -204,10 +204,10 @@ static func _build() -> void:
 		"scene": "res://src/rescue/civilian.tscn", "anchor": "floor",
 		"tip": "Someone to rescue. Give them a name and a danger clock in the inspector."})
 	_add({"id": "hook", "name": "Hook", "cat": "Gizmos", "kind": "object", "group": "gizmo",
-		"scene": "res://src/hook.tscn", "anchor": "ceiling", "tip": "Jump into it to hang. Space them 10 tiles apart."})
+		"scene": "res://src/hook.tscn", "anchor": "ceiling", "tip": "Jump into it to hang. Space them 5 tiles apart."})
 	_add({"id": "platform", "name": "Moving platform", "cat": "Gizmos", "kind": "object", "group": "gizmo",
 		"scene": "res://src/machines/moving_platform.tscn", "anchor": "platform",
-		"tip": "A 4-tile platform. Click its left end. Set where it travels in the inspector."})
+		"tip": "A 2-tile platform. Click its left end. Set where it travels in the inspector."})
 	_add({"id": "switch", "name": "Hook switch", "cat": "Gizmos", "kind": "object", "group": "gizmo",
 		"scene": "res://src/machines/hook_switch.tscn", "anchor": "ceiling",
 		"tip": "Hang on it to power its channel: gates, platforms and wheels on the same channel."})
@@ -216,7 +216,7 @@ static func _build() -> void:
 		"tip": "A gate standing on this cell that slides up while its channel is powered. Needs a wall above it."})
 	_add({"id": "shutter", "name": "Shutter", "cat": "Gizmos", "kind": "object", "group": "gizmo",
 		"scene": "res://src/level/shutter_door.tscn", "anchor": "floor",
-		"tip": "A one-way boss shutter, two tiles wide, standing on this cell. Boss rooms get one by themselves."})
+		"tip": "A one-way boss shutter, one tile wide, standing on this cell. Boss rooms get one by themselves."})
 	_add({"id": "spring", "name": "Spring", "cat": "Gizmos", "kind": "object", "group": "gizmo",
 		"scene": SPRING_SCENE, "anchor": "floor", "tip": "Throws you up. Set how high in the inspector."})
 	_add({"id": "ferris", "name": "Ferris wheel", "cat": "Gizmos", "kind": "object", "group": "gizmo",
@@ -226,7 +226,7 @@ static func _build() -> void:
 	# Bosses
 	var boss_tips := {
 		"hive_guard": "Flies: place it high in the room.",
-		"weathervane": "Perches: place it near the top middle, with ledges 16 tiles either side.",
+		"weathervane": "Perches: place it near the top middle, with ledges 8 tiles either side.",
 		"railrunner": "Runs wall to wall along the floor.",
 		"broodmother": "Crawls along the floor.",
 		"bulwark": "Leaps and slams on the floor.",
@@ -371,8 +371,8 @@ static func props_for(type: String) -> Array[Dictionary]:
 			out.append({"key": "danger_time", "label": "Danger (s)", "type": "float", "default": 0.0, "min": 0.0, "max": 120.0, "step": 1.0,
 				"hint": "0 = in no danger"})
 		"platform":
-			out.append({"key": "travel_x", "label": "Travel X (tiles)", "type": "int", "default": 8, "min": -60, "max": 60, "step": 1})
-			out.append({"key": "travel_y", "label": "Travel Y (tiles)", "type": "int", "default": 0, "min": -60, "max": 60, "step": 1})
+			out.append({"key": "travel_x", "label": "Travel X (tiles)", "type": "int", "default": 4, "min": -30, "max": 30, "step": 1})
+			out.append({"key": "travel_y", "label": "Travel Y (tiles)", "type": "int", "default": 0, "min": -30, "max": 30, "step": 1})
 			out.append({"key": "seconds", "label": "Seconds", "type": "float", "default": 3.0, "min": 0.5, "max": 30.0, "step": 0.5})
 			out.append({"key": "phase", "label": "Phase", "type": "float", "default": 0.0, "min": 0.0, "max": 1.0, "step": 0.05})
 			out.append({"key": "channel", "label": "Channel", "type": "text", "default": "", "hint": "empty = always moving"})
@@ -382,12 +382,12 @@ static func props_for(type: String) -> Array[Dictionary]:
 			out.append({"key": "momentary", "label": "Only while held", "type": "bool", "default": false})
 			out.append({"key": "starts_on", "label": "Starts on", "type": "bool", "default": false})
 		"gate":
-			out.append({"key": "height", "label": "Height (tiles)", "type": "int", "default": 4, "min": 1, "max": 16, "step": 1})
+			out.append({"key": "height", "label": "Height (tiles)", "type": "int", "default": 2, "min": 1, "max": 8, "step": 1})
 			out.append({"key": "channel", "label": "Channel", "type": "text", "default": "A"})
 			out.append({"key": "inverted", "label": "Shuts when powered", "type": "bool", "default": false})
 			out.append({"key": "starts_open", "label": "Starts open", "type": "bool", "default": false})
 		"shutter":
-			out.append({"key": "height", "label": "Height (tiles)", "type": "int", "default": 6, "min": 2, "max": 16, "step": 1})
+			out.append({"key": "height", "label": "Height (tiles)", "type": "int", "default": 3, "min": 2, "max": 8, "step": 1})
 			out.append({"key": "opens_from", "label": "Opens from", "type": "enum", "default": 1,
 				"options": [[1, "The left"], [-1, "The right"], [0, "Either side"]]})
 		"ferris":
@@ -396,8 +396,8 @@ static func props_for(type: String) -> Array[Dictionary]:
 			out.append({"key": "seconds", "label": "Seconds a turn", "type": "float", "default": 8.0, "min": -30.0, "max": 30.0, "step": 0.5})
 			out.append({"key": "channel", "label": "Channel", "type": "text", "default": "", "hint": "empty = always turning"})
 		"spring":
-			out.append({"key": "power", "label": "Power (tiles)", "type": "float", "default": scene_default(SPRING_SCENE, "power", 12.0),
-				"min": 2.0, "max": 40.0, "step": 1.0})
+			out.append({"key": "power", "label": "Power (tiles)", "type": "float", "default": scene_default(SPRING_SCENE, "power", 6.0),
+				"min": 1.0, "max": 20.0, "step": 0.5})
 		"fire_bar":
 			out.append({"key": "length", "label": "Fireballs", "type": "int", "default": int(scene_default(FIRE_BAR_SCENE, "length", 5)),
 				"min": 1, "max": 16, "step": 1})

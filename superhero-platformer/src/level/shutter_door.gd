@@ -9,7 +9,7 @@ extends StaticBody2D
 ## stays locked until the BossArena unlocks it.
 ##
 ## Place it with its origin at the top-left, filling a gap in a wall; `size`
-## is in pixels. The usual spot is the first two tile columns of the room it
+## is in pixels. The usual spot is the first tile column of the room it
 ## leads into.
 
 signal opened

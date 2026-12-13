@@ -1,17 +1,17 @@
 class_name LevelBuilder
 extends RefCounted
-## Shared kit for the level generators (gen_foundry.gd, gen_power_plant.gd).
+## Shared kit for the level generators (gen_theme_gallery.gd and the like).
 ## Tile data can't be hand-written in a .tscn, so levels are laid out in code:
 ## paint tiles, place things on tile coordinates, then save().
 ##
 ## Coordinates are in tiles. A thing placed at (x, y) is centred on column x
 ## with its feet on the top edge of row y -- so the floor row itself.
 ##
-## One screen is 54 x 30 tiles. Rooms are named by their cell on the screen
-## grid, Mega Man style; see src/room.gd.
+## Tiles are 16 px (Grid): one screen is 27 x 15 tiles. Rooms are named by
+## their cell on the screen grid, Mega Man style; see src/room.gd.
 
-const T := 8
-const SCREEN := Vector2i(54, 30)
+const T := Grid.T
+const SCREEN := Grid.SCREEN
 
 const SOLID := Vector2i(0, 0)
 const SOLID_TOP := Vector2i(1, 0)
@@ -193,7 +193,7 @@ func hazard(x0: int, x1: int, y: int, props := {}) -> Node2D:
 	return node
 
 
-## A four-tile platform that runs on its own: its left end starts at column x
+## A two-tile (32 px) platform that runs on its own: its left end starts at column x
 ## with its top on row y, travels `travel` tiles and comes back.
 func platform(x: int, y: int, travel: Vector2, seconds: float, phase := 0.0) -> Node2D:
 	var node := spawn("res://src/machines/moving_platform.tscn", "Platform", x, y, {
@@ -203,12 +203,12 @@ func platform(x: int, y: int, travel: Vector2, seconds: float, phase := 0.0) -> 
 	return node
 
 
-## A boss shutter filling columns x, x+1 from row `top` down to `bottom`.
+## A boss shutter filling column x from row `top` down to `bottom`.
 func shutter(name: String, x: int, top: int, bottom: int, props := {}) -> Node2D:
 	var door := spawn("res://src/level/shutter_door.tscn", "Shutter", x, top, props)
 	door.name = name
 	door.position = local(Vector2(x * T, top * T))
-	door.set(&"size", Vector2(2 * T, (bottom - top + 1) * T))
+	door.set(&"size", Vector2(T, (bottom - top + 1) * T))
 	return door
 
 

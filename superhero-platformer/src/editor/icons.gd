@@ -141,50 +141,52 @@ static func hazard_colour(look: String) -> Color:
 	return Color.MAGENTA
 
 
-## One hazard cell, 8x8 at `at` (top-left).
+## One hazard cell, a tile (Grid.T) square at `at` (top-left).
 static func draw_hazard_cell(ci: CanvasItem, look: String, at: Vector2) -> void:
 	var c := hazard_colour(look)
+	var t := float(Grid.T)
 	match look:
 		"spikes", "ice_spikes":
 			for i in 2:
-				var x := at.x + i * 4.0
-				ci.draw_colored_polygon(PackedVector2Array([Vector2(x, at.y + 8), Vector2(x + 2, at.y + 1), Vector2(x + 4, at.y + 8)]), c)
-				ci.draw_line(Vector2(x + 2, at.y + 1), Vector2(x + 4, at.y + 8), c.darkened(0.4), 1.0)
+				var x := at.x + i * t * 0.5
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(x, at.y + t), Vector2(x + t * 0.25, at.y + 1), Vector2(x + t * 0.5, at.y + t)]), c)
+				ci.draw_colored_polygon(PackedVector2Array([Vector2(x + t * 0.25, at.y + 1), Vector2(x + t * 0.5, at.y + t), Vector2(x + t * 0.25, at.y + t)]), c.darkened(0.3))
 		"flame_jet":
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(at.x + 1, at.y + 8), Vector2(at.x + 2, at.y + 3),
-				Vector2(at.x + 4, at.y), Vector2(at.x + 6, at.y + 3), Vector2(at.x + 7, at.y + 8)]), c)
-			ci.draw_colored_polygon(PackedVector2Array([Vector2(at.x + 2.5, at.y + 8), Vector2(at.x + 4, at.y + 3),
-				Vector2(at.x + 5.5, at.y + 8)]), Color(1.0, 0.9, 0.4))
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(at.x + 2, at.y + t), Vector2(at.x + 3, at.y + 7),
+				Vector2(at.x + 8, at.y), Vector2(at.x + 13, at.y + 7), Vector2(at.x + 14, at.y + t)]), c)
+			ci.draw_colored_polygon(PackedVector2Array([Vector2(at.x + 5, at.y + t), Vector2(at.x + 8, at.y + 6),
+				Vector2(at.x + 11, at.y + t)]), Color(1.0, 0.9, 0.4))
 		"electric":
-			ci.draw_rect(Rect2(at + Vector2(0, 6), Vector2(8, 2)), Color(0.4, 0.4, 0.5), true)
-			ci.draw_polyline(PackedVector2Array([at + Vector2(0, 5), at + Vector2(2, 2), at + Vector2(4, 5),
-				at + Vector2(6, 2), at + Vector2(8, 5)]), c, 1.0)
+			ci.draw_rect(Rect2(at + Vector2(0, t - 4), Vector2(t, 4)), Color(0.4, 0.4, 0.5), true)
+			ci.draw_polyline(PackedVector2Array([at + Vector2(0, 10), at + Vector2(4, 4), at + Vector2(8, 10),
+				at + Vector2(12, 4), at + Vector2(16, 10)]), c, 1.5)
 		"lava":
-			ci.draw_rect(Rect2(at, Vector2(8, 8)), c, true)
-			ci.draw_rect(Rect2(at, Vector2(8, 2)), Color(1.0, 0.75, 0.25), true)
-			ci.draw_rect(Rect2(at + Vector2(2, 4), Vector2(2, 1)), Color(1.0, 0.6, 0.2), true)
+			ci.draw_rect(Rect2(at, Vector2(t, t)), c, true)
+			ci.draw_rect(Rect2(at, Vector2(t, 3)), Color(1.0, 0.75, 0.25), true)
+			ci.draw_rect(Rect2(at + Vector2(3, 7), Vector2(4, 1)), Color(1.0, 0.6, 0.2), true)
+			ci.draw_rect(Rect2(at + Vector2(9, 11), Vector2(4, 1)), Color(1.0, 0.6, 0.2), true)
 		"thorns":
-			ci.draw_rect(Rect2(at + Vector2(0, 5), Vector2(8, 3)), c.darkened(0.3), true)
-			for p in [Vector2(1, 5), Vector2(4, 4), Vector2(6, 5)]:
-				ci.draw_line(at + p, at + p + Vector2(1, -3), c, 1.0)
+			ci.draw_rect(Rect2(at + Vector2(0, 10), Vector2(t, 6)), c.darkened(0.3), true)
+			for p in [Vector2(2, 10), Vector2(7, 9), Vector2(12, 10)]:
+				ci.draw_line(at + p, at + p + Vector2(2, -6), c, 1.5)
 		"urchin":
-			ci.draw_circle(at + Vector2(4, 5), 2.5, c)
+			ci.draw_circle(at + Vector2(8, 10), 4.5, c)
 			for a in 8:
 				var d := Vector2.from_angle(a * TAU / 8.0)
-				ci.draw_line(at + Vector2(4, 5) + d * 2.0, at + Vector2(4, 5) + d * 4.0, c.lightened(0.3), 1.0)
+				ci.draw_line(at + Vector2(8, 10) + d * 4.0, at + Vector2(8, 10) + d * 7.0, c.lightened(0.3), 1.0)
 		_:
-			ci.draw_rect(Rect2(at, Vector2(8, 8)), Color(1, 0, 1, 0.5), true)
+			ci.draw_rect(Rect2(at, Vector2(t, t)), Color(1, 0, 1, 0.5), true)
 
 
 static func draw_water_cell(ci: CanvasItem, at: Vector2, surface: bool) -> void:
-	ci.draw_rect(Rect2(at, Vector2(8, 8)), Color(0.25, 0.55, 1.0, 0.35), true)
+	ci.draw_rect(Rect2(at, Vector2(Grid.T, Grid.T)), Color(0.25, 0.55, 1.0, 0.35), true)
 	if surface:
-		ci.draw_rect(Rect2(at, Vector2(8, 1)), Color(0.75, 0.9, 1.0, 0.85), true)
+		ci.draw_rect(Rect2(at, Vector2(Grid.T, 2)), Color(0.75, 0.9, 1.0, 0.85), true)
 
 
 static func draw_current_cell(ci: CanvasItem, at: Vector2, dir: String) -> void:
-	ci.draw_rect(Rect2(at, Vector2(8, 8)), Color(0.3, 0.95, 0.8, 0.18), true)
-	draw_arrow(ci, at + Vector2(4, 4), EditorCatalog.CURRENT_DIRS.get(dir, Vector2.RIGHT), 3.0, Color(0.55, 1.0, 0.9, 0.9))
+	ci.draw_rect(Rect2(at, Vector2(Grid.T, Grid.T)), Color(0.3, 0.95, 0.8, 0.18), true)
+	draw_arrow(ci, at + Vector2(Grid.HALF, Grid.HALF), EditorCatalog.CURRENT_DIRS.get(dir, Vector2.RIGHT), 5.0, Color(0.55, 1.0, 0.9, 0.9), 1.5)
 
 
 static func draw_arrow(ci: CanvasItem, centre: Vector2, dir: Vector2, half: float, colour: Color, width := 1.0) -> void:
@@ -295,31 +297,33 @@ static func draw_object(ci: CanvasItem, type: String, pos: Vector2, props := {},
 		"platform":
 			var rect := Rect2(pos + Vector2(-16, -3), Vector2(32, 6))
 			ci.draw_rect(rect, Color(0.68, 0.62, 0.42) * modulate, true)
-			var travel := Vector2(int(props.get("travel_x", 0)), int(props.get("travel_y", 0))) * 8.0
+			var travel := Vector2(int(props.get("travel_x", 0)), int(props.get("travel_y", 0))) * Grid.T
 			if travel != Vector2.ZERO:
 				ci.draw_rect(Rect2(rect.position + travel, rect.size), Color(0.68, 0.62, 0.42, 0.6), false, 1.0)
 				ci.draw_dashed_line(pos, pos + travel, Color(1.0, 0.9, 0.5, 0.8), 1.0, 3.0)
 			_channel_tag(ci, pos + Vector2(0, 10), props)
 		"gate":
-			var h := int(props.get("height", 4)) * 8.0
+			var h := int(props.get("height", 2)) * float(Grid.T)
 			ci.draw_rect(Rect2(pos + Vector2(-6, -h), Vector2(12, h)), Color(0.46, 0.5, 0.62), true)
 			ci.draw_rect(Rect2(pos + Vector2(-6, -h), Vector2(12, h)), Color(0.75, 0.8, 0.9), false, 1.0)
 			draw_arrow(ci, pos + Vector2(0, -h * 0.5), Vector2.UP, 4.0, Color(1, 1, 1, 0.7))
 			_channel_tag(ci, pos + Vector2(0, 8), props)
 		"shutter":
-			var h := int(props.get("height", 6)) * 8.0
-			var rect := Rect2(pos + Vector2(-4, -h), Vector2(16, h))
+			var h := int(props.get("height", 3)) * float(Grid.T)
+			var rect := Rect2(pos + Vector2(-Grid.HALF, -h), Vector2(Grid.T, h))
 			ci.draw_rect(rect, Color(0.62, 0.66, 0.78), true)
 			for y in range(int(rect.position.y) + 3, int(rect.end.y), 4):
 				ci.draw_line(Vector2(rect.position.x, y), Vector2(rect.end.x, y), Color(0.35, 0.38, 0.48), 1.0)
 		"spring":
-			ci.draw_rect(Rect2(pos + Vector2(-4, -2), Vector2(8, 2)), Color(0.22, 0.22, 0.3), true)
-			var prev := pos + Vector2(-3, -2)
+			# As src/hazards/spring.gd draws it.
+			ci.draw_rect(Rect2(pos + Vector2(-7, -3), Vector2(14, 3)), Color(0.22, 0.22, 0.3), true)
+			var prev := pos + Vector2(-5, -3)
 			for i in range(1, 7):
-				var next := pos + Vector2(3.0 if i % 2 == 1 else -3.0, -2.0 - 4.0 * i / 6.0)
-				ci.draw_line(prev, next, Color(0.82, 0.84, 0.9), 1.0)
+				var next := pos + Vector2(5.0 if i % 2 == 1 else -5.0, -3.0 - 9.0 * i / 6.0)
+				ci.draw_line(prev, next, Color(0.82, 0.84, 0.9), 2.0)
 				prev = next
-			ci.draw_rect(Rect2(pos + Vector2(-4, -8), Vector2(8, 2)), Color(0.92, 0.3, 0.26), true)
+			ci.draw_rect(Rect2(pos + Vector2(-7, -15), Vector2(14, 3)), Color(0.92, 0.3, 0.26), true)
+			ci.draw_rect(Rect2(pos + Vector2(-7, -15), Vector2(14, 1)), Color(1.0, 0.62, 0.5), true)
 		"ferris":
 			var radius := float(props.get("radius", 40))
 			var cars := int(props.get("cars", 4))
@@ -331,23 +335,23 @@ static func draw_object(ci: CanvasItem, type: String, pos: Vector2, props := {},
 				ci.draw_rect(Rect2(at + Vector2(-11, -2), Vector2(22, 4)), Color(0.68, 0.62, 0.42), true)
 			_channel_tag(ci, pos + Vector2(0, radius + 10), props)
 		"fire_bar":
-			ci.draw_rect(Rect2(pos + Vector2(-4, -4), Vector2(8, 8)), Color(0.18, 0.16, 0.2), true)
-			ci.draw_rect(Rect2(pos + Vector2(-3, -3), Vector2(6, 6)), Color(0.45, 0.4, 0.42), true)
+			ci.draw_rect(Rect2(pos + Vector2(-6, -6), Vector2(12, 12)), Color(0.18, 0.16, 0.2), true)
+			ci.draw_rect(Rect2(pos + Vector2(-5, -5), Vector2(10, 10)), Color(0.45, 0.4, 0.42), true)
 			var length := int(props.get("length", 5))
 			for i in length:
-				var c := pos + Vector2(i * 6.0, 0)
-				ci.draw_circle(c, 3.0, Color(0.95, 0.35, 0.08))
-				ci.draw_circle(c, 1.8, Color(1.0, 0.7, 0.2))
+				var c := pos + Vector2(i * 8.0, 0)
+				ci.draw_circle(c, 3.5, Color(0.95, 0.35, 0.08))
+				ci.draw_circle(c, 2.0, Color(1.0, 0.7, 0.2))
 			if not props.is_empty():
-				ci.draw_arc(pos, (length - 1) * 6.0 + 3.0, 0.0, TAU, 32, Color(1.0, 0.5, 0.2, 0.25), 1.0)
+				ci.draw_arc(pos, (length - 1) * 8.0 + 3.5, 0.0, TAU, 32, Color(1.0, 0.5, 0.2, 0.25), 1.0)
 		"icicle":
-			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-3, 0), pos + Vector2(3, 0), pos + Vector2(0, 12)]),
+			ci.draw_colored_polygon(PackedVector2Array([pos + Vector2(-5, 0), pos + Vector2(5, 0), pos + Vector2(0, 14)]),
 				Color(0.62, 0.86, 1.0))
-			ci.draw_colored_polygon(PackedVector2Array([pos, pos + Vector2(3, 0), pos + Vector2(0, 12)]), Color(0.36, 0.62, 0.92))
+			ci.draw_colored_polygon(PackedVector2Array([pos, pos + Vector2(5, 0), pos + Vector2(0, 14)]), Color(0.36, 0.62, 0.92))
 		"rubble":
-			ci.draw_rect(Rect2(pos + Vector2(-3.5, 0), Vector2(7, 4)), Color(0.55, 0.5, 0.47), true)
-			ci.draw_rect(Rect2(pos + Vector2(-2.5, 4), Vector2(5, 3)), Color(0.55, 0.5, 0.47), true)
-			ci.draw_rect(Rect2(pos + Vector2(-3.5, 0), Vector2(7, 1)), Color(0.75, 0.7, 0.64), true)
+			ci.draw_rect(Rect2(pos + Vector2(-7, 0), Vector2(14, 8)), Color(0.55, 0.5, 0.47), true)
+			ci.draw_rect(Rect2(pos + Vector2(-5, 8), Vector2(10, 6)), Color(0.55, 0.5, 0.47), true)
+			ci.draw_rect(Rect2(pos + Vector2(-7, 0), Vector2(14, 2)), Color(0.75, 0.7, 0.64), true)
 		"sign":
 			var text := String(props.get("text", "SIGN"))
 			ci.draw_string(ThemeDB.fallback_font, pos + Vector2(0, 8), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1, 1, 1, 0.55))
@@ -389,19 +393,19 @@ static func object_rect(type: String, props := {}) -> Rect2:
 		"platform":
 			return Rect2(-16, -3, 32, 6)
 		"gate":
-			var h := int(props.get("height", 4)) * 8.0
+			var h := int(props.get("height", 2)) * float(Grid.T)
 			return Rect2(-6, -h, 12, h)
 		"shutter":
-			var h := int(props.get("height", 6)) * 8.0
-			return Rect2(-4, -h, 16, h)
+			var h := int(props.get("height", 3)) * float(Grid.T)
+			return Rect2(-Grid.HALF, -h, Grid.T, h)
 		"spring":
-			return Rect2(-4, -8, 8, 8)
+			return Rect2(-7, -15, 14, 15)
 		"ferris":
 			return Rect2(-6, -6, 12, 12)
 		"fire_bar":
-			return Rect2(-4, -4, 8, 8)
+			return Rect2(-6, -6, 12, 12)
 		"icicle", "rubble":
-			return Rect2(-4, 0, 8, 12)
+			return Rect2(-7, 0, 14, 14)
 		"sign":
 			var text := String(props.get("text", "SIGN"))
 			return Rect2(0, 0, maxf(ThemeDB.fallback_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 8).x, 8.0), 10)
@@ -433,11 +437,12 @@ static func draw_entry_icon(ci: CanvasItem, e: Dictionary, rect: Rect2, theme_ro
 					draw_tile(ci, Vector2i(EditorCatalog.BG, theme_row), Rect2(origin + Vector2(x, y) * cell, Vector2(cell, cell)), modulate)
 			ci.draw_rect(Rect2(origin, Vector2(cell, cell) * 3.0), Color(1, 1, 1, 0.8), false, 2.0)
 		"hazard", "water", "current":
-			var s := floorf(minf(rect.size.x, rect.size.y) / 16.0)
-			ci.draw_set_transform(rect.get_center() - Vector2(8, 8) * s, 0.0, Vector2(s, s))
+			# Two cells by two, scaled to fit.
+			var s := maxf(floorf(minf(rect.size.x, rect.size.y) / (2.0 * Grid.T) * 2.0) / 2.0, 0.5)
+			ci.draw_set_transform(rect.get_center() - Vector2(Grid.T, Grid.T) * s, 0.0, Vector2(s, s))
 			for y in 2:
 				for x in 2:
-					var at := Vector2(x, y) * 8.0
+					var at := Vector2(x, y) * Grid.T
 					match e["kind"]:
 						"hazard":
 							if y == 1:
@@ -454,7 +459,7 @@ static func draw_entry_icon(ci: CanvasItem, e: Dictionary, rect: Rect2, theme_ro
 				props = {"letter": "G"}
 			var box := object_rect(type, props)
 			if type == "fire_bar":
-				box = Rect2(-4, -4, 30, 8)
+				box = Rect2(-6, -6, 46, 12)
 			elif type == "ferris":
 				box = Rect2(-52, -44, 104, 88)
 			elif type == "sign":

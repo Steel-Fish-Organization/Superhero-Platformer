@@ -12,7 +12,10 @@ extends Control
 signal pointer(event: InputEvent, cell: Vector2i, world: Vector2)
 signal view_changed
 
-const T := 8
+const T := Grid.T
+## Zoom 2 shows a 16 px tile as 32 screen pixels and a screen as 864 x 480,
+## so the hero and the world are the size they always were in the editor.
+const DEFAULT_ZOOM := 2.0
 const ZOOMS: Array[float] = [0.25, 0.5, 0.75, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0]
 const GRID := Color(1, 1, 1, 0.07)
 const SCREEN_LINE := Color(0.35, 0.8, 1.0, 0.55)
@@ -23,7 +26,7 @@ const ROOM_COLOURS := {"drawn": Color(0.45, 0.95, 0.55), "auto": Color(0.62, 0.7
 var doc: EditorDocument
 ## The editor, read for what to show: hover_cell, tool, brush, selection...
 var editor: Node
-var zoom := 2.0
+var zoom := DEFAULT_ZOOM
 var show_grid := true
 var show_rooms := true
 
@@ -303,7 +306,7 @@ func _draw_cells(ci: Node2D) -> void:
 		EditorIcons.draw_hazard_cell(ci, h["look"], Vector2(cell * T))
 		if float(h.get("on", 0.0)) > 0.0 and float(h.get("off", 0.0)) > 0.0:
 			# A cycling hazard gets a dotted underline.
-			ci.draw_line(Vector2(cell * T) + Vector2(1, 7.5), Vector2(cell * T) + Vector2(3, 7.5), Color(1, 1, 1, 0.8), 1.0)
+			ci.draw_line(Vector2(cell * T) + Vector2(2, T - 1.5), Vector2(cell * T) + Vector2(6, T - 1.5), Color(1, 1, 1, 0.8), 2.0)
 
 
 func _draw_objects(ci: Node2D) -> void:
@@ -333,8 +336,8 @@ func _draw_guides(ci: Node2D) -> void:
 	var px := 1.0 / zoom
 	var full := Rect2(Vector2.ZERO, Vector2(level.size_in_tiles() * T))
 	var view := visible_cells().intersection(Rect2i(Vector2i.ZERO, level.size_in_tiles()))
-	# The cell grid, when it's big enough to see.
-	if show_grid and zoom >= 1.0:
+	# The cell grid, when it's big enough to see (cells 8 screen px or more).
+	if show_grid and zoom * T >= 8.0:
 		for x in range(view.position.x, view.end.x + 1):
 			ci.draw_line(Vector2(x * T, view.position.y * T), Vector2(x * T, view.end.y * T), GRID, -1.0)
 		for y in range(view.position.y, view.end.y + 1):

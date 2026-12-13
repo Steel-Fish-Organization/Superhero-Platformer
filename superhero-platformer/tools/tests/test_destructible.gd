@@ -9,7 +9,7 @@ extends SceneTree
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_destructible.gd
 
 const LEVEL := "res://levels/workshop.tscn"
-const T := 8
+const T := Grid.T
 
 var level: Node
 var tiles: TileMapLayer
@@ -35,11 +35,12 @@ func _initialize() -> void:
 	breakables.regrow_after = 0.0        # keep holes open; regrowth is checked on its own
 
 
-## How many cells of the wall at x 14..16 are still standing.
+## How many cells of the wall at x 7..8, rows 8..11 (two tiles wide, four
+## high) are still standing.
 func wall_count() -> int:
 	var standing := 0
-	for x in range(14, 17):
-		for y in range(18, 24):
+	for x in range(7, 9):
+		for y in range(8, 12):
 			if tiles.get_cell_source_id(Vector2i(x, y)) != -1:
 				standing += 1
 	return standing
@@ -63,12 +64,12 @@ func fire(scene: String, from: Vector2, dir: Vector2) -> void:
 
 func _physics_process(_delta: float) -> bool:
 	frame += 1
-	var wall_cell := Vector2i(14, 21)
-	var rock_cell := Vector2i(42, 20)
+	var wall_cell := Vector2i(7, 11)
+	var rock_cell := Vector2i(21, 10)
 
 	match frame:
 		2:
-			check("the workshop has a breakable wall", wall_count() == 18, "%d cells" % wall_count())
+			check("the workshop has a breakable wall", wall_count() == 8, "%d cells" % wall_count())
 			check("and the tile knows it's breakable",
 				breakables.is_breakable(centre_of(wall_cell)))
 			check("while plain rock doesn't", not breakables.is_breakable(centre_of(rock_cell)))
@@ -87,7 +88,7 @@ func _physics_process(_delta: float) -> bool:
 		# ---- a charged shot opens a hole ----------------------------------
 		20:
 			before = wall_count()
-			fire("res://src/projectiles/pulse_full.tscn", centre_of(Vector2i(14, 19)) - Vector2(40, 0), Vector2.RIGHT)
+			fire("res://src/projectiles/pulse_full.tscn", centre_of(Vector2i(7, 9)) - Vector2(40, 0), Vector2.RIGHT)
 		32:
 			var gone := before - wall_count()
 			check("a charged shot takes several tiles with it", gone >= 3, "%d tiles" % gone)
@@ -103,7 +104,7 @@ func _physics_process(_delta: float) -> bool:
 		# ---- enemy fire leaves the level alone ----------------------------
 		60:
 			before = wall_count()
-			fire("res://src/projectiles/enemy_shot.tscn", centre_of(Vector2i(16, 22)) - Vector2(40, 0), Vector2.RIGHT)
+			fire("res://src/projectiles/enemy_shot.tscn", centre_of(Vector2i(8, 11)) - Vector2(40, 0), Vector2.RIGHT)
 		75:
 			check("enemy fire doesn't redecorate", wall_count() == before,
 				"%d -> %d" % [before, wall_count()])
@@ -112,11 +113,11 @@ func _physics_process(_delta: float) -> bool:
 		80:
 			breakables.hits_to_break = 3
 			before = wall_count()
-			breakables.shatter(centre_of(Vector2i(15, 23)))
+			breakables.shatter(centre_of(Vector2i(8, 11)))
 		82:
 			check("a tougher wall survives the first hit", wall_count() == before)
-			breakables.shatter(centre_of(Vector2i(15, 23)))
-			breakables.shatter(centre_of(Vector2i(15, 23)))
+			breakables.shatter(centre_of(Vector2i(8, 11)))
+			breakables.shatter(centre_of(Vector2i(8, 11)))
 		84:
 			check("and goes on the third", wall_count() == before - 1,
 				"%d -> %d" % [before, wall_count()])
@@ -126,7 +127,7 @@ func _physics_process(_delta: float) -> bool:
 		90:
 			breakables.regrow_after = 0.3
 			before = wall_count()
-			breakables.shatter(centre_of(Vector2i(16, 18)))
+			breakables.shatter(centre_of(Vector2i(8, 8)))
 		92:
 			check("a tile with regrowth still breaks", wall_count() == before - 1)
 		115:

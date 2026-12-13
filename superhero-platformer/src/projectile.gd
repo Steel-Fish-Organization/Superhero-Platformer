@@ -4,7 +4,7 @@ extends Area2D
 ## ricochet are the same script with different values set in the scene.
 ##
 ## Walls are found with a swept raycast rather than an overlap, so a fast shot
-## can never tunnel through the 8px tiles.
+## can never tunnel through a tile.
 
 ## Straight-line speed. The weapon overrides this when it fires.
 @export var speed := 300.0

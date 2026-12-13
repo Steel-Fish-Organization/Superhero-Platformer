@@ -27,7 +27,7 @@ const CRASH_SOUND := preload("res://assets/audio/sfx/boss_slam.wav")
 const GRIND_SOUND := preload("res://assets/audio/sfx/door.wav")
 ## Half the body's width, from the collision shape. Keeps it off the walls.
 const HALF_WIDTH := 17.0
-## The arena's side walls are two tiles thick.
+## The arena's side walls are a tile (16 px) thick.
 const WALL := 16.0
 ## Where the headlamp sits, for the art facing right.
 const LAMP := Vector2(11.0, -21.0)

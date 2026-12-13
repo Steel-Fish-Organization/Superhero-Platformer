@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Greybox placeholder art. Run with:  python tools/gen_greybox.py
+"""Greybox placeholder art. Run with:  python tools/gen_greybox.py --force
+
+OBSOLETE for the tiles: this draws 8 px tiles and writes an 8 px TileSet, but
+the game is on 16 px tiles now. tools/gen_theme_tiles.gd draws every tile row
+(greybox included) and writes the TileSet. Running this would overwrite both
+with the old 8 px ones, so it refuses to run without --force; the sprites it
+draws (player, shot, target, enemy, bomb, ricochet, blast) are still current.
 
 Deliberately ugly flat shapes -- they exist so the prototype is readable, not
 pretty. Replace any PNG with real art of the same size and nothing else changes.
@@ -333,4 +339,9 @@ def main():
 
 
 if __name__ == "__main__":
+    import sys
+    if "--force" not in sys.argv:
+        print("Obsolete: it would overwrite the 16 px tileset with 8 px tiles. "
+              "Use tools/gen_theme_tiles.gd for tiles; --force to run anyway.")
+        sys.exit(1)
     main()

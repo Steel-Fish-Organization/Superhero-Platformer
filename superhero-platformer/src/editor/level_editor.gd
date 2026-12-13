@@ -97,6 +97,8 @@ var _inspector: VBoxContainer
 var _checks: VBoxContainer
 var _checks_title: Label
 var _status: Label
+## "Converted from 8 px" while a converted level hasn't been saved yet.
+var _notice: Label
 var _file_label: Label
 var _zoom_label: Label
 var _toast: PanelContainer
@@ -485,6 +487,13 @@ func _build_status_bar() -> Control:
 	_status.add_theme_font_size_override("font_size", 13)
 	_status.clip_text = true
 	row.add_child(_status)
+	_notice = Label.new()
+	_notice.name = "Notice"
+	_notice.add_theme_font_size_override("font_size", 13)
+	_notice.add_theme_color_override("font_color", GOLD)
+	_notice.text = "Converted from the old 8 px grid: check it over, then save"
+	_notice.visible = false
+	row.add_child(_notice)
 	_zoom_label = Label.new()
 	_zoom_label.add_theme_font_size_override("font_size", 13)
 	_zoom_label.add_theme_color_override("font_color", DIM)
@@ -629,9 +638,12 @@ PLAYTEST
 func new_level() -> void:
 	var level := EditorLevel.new()
 	var d := EditorDocument.new(level)
-	d.fill_rect("ground", Rect2i(0, 26, 108, 4))
-	d.place("start", Vector2i(4, 25))
-	d.place("goal", Vector2i(100, 25))
+	# Two screens of ground, two tiles deep, along the bottom.
+	var w := EditorLevel.SCREEN.x * 2
+	var floor_y := EditorLevel.SCREEN.y - 2
+	d.fill_rect("ground", Rect2i(0, floor_y, w, 2))
+	d.place("start", Vector2i(2, floor_y - 1))
+	d.place("goal", Vector2i(w - 4, floor_y - 1))
 	_take_level(level, "")
 	toast("New level")
 
@@ -648,6 +660,8 @@ func _take_level(level: EditorLevel, path: String) -> void:
 	_refresh_inspector()
 	_run_checks()
 	_update_status()
+	if level.converted_from_8px:
+		toast("Converted from the old 8 px grid -- check it over")
 
 
 func _on_doc_changed() -> void:
@@ -1103,7 +1117,7 @@ func pick_at(cell: Vector2i, world: Vector2) -> void:
 # rooms ----------------------------------------------------------------------
 ## The status bar's line for the Rooms tool.
 const ROOMS_HINT := "Rooms: drag across screens to draw a room  -  click a room to select it  -  click an edge to split or join  -  right-click deletes  -  + tabs grow the level"
-const SCREEN_PX := Vector2(EditorLevel.SCREEN * 8)
+const SCREEN_PX := Vector2(EditorLevel.SCREEN * Grid.T)
 
 
 ## The screen under a level point, inside the level or not.
@@ -1432,13 +1446,13 @@ func _process(delta: float) -> void:
 func go_to_start() -> void:
 	var start := doc.level.start_object()
 	if start.is_empty():
-		canvas.look_at_point(Vector2(EditorLevel.SCREEN * 8) * 0.5)
+		canvas.look_at_point(SCREEN_PX * 0.5)
 	else:
 		canvas.look_at_point(EditorCatalog.object_position(start) + Vector2(120, -40))
 
 
 func fit_level() -> void:
-	canvas.frame_rect(Rect2(Vector2.ZERO, Vector2(doc.level.size_in_tiles() * 8)))
+	canvas.frame_rect(Rect2(Vector2.ZERO, Vector2(doc.level.size_in_tiles() * Grid.T)))
 
 
 func toggle_help() -> void:
@@ -1694,7 +1708,7 @@ func _inspect_nothing() -> void:
 		_note("With %s picked, click an enemy to put it inside: it drops when the enemy dies." % e["name"])
 	elif EditorCatalog.is_boss(brush):
 		_heading("Tip", ACCENT)
-		_note("Placing a boss makes its screen a boss room. Leave a doorway in the screen's left edge (4-6 tiles high, with wall above) for the shutter, and put the goal in the room.")
+		_note("Placing a boss makes its screen a boss room. Leave a doorway in the screen's left edge (2-3 tiles high, with wall above) for the shutter, and put the goal in the room.")
 
 
 ## The Rooms tool's side of the inspector: the selected room, or how the tool
@@ -1823,7 +1837,7 @@ func _run_checks() -> void:
 		if p["cell"] != null:
 			var cell: Vector2i = p["cell"]
 			b.tooltip_text = "Click to go there"
-			b.pressed.connect(func() -> void: canvas.look_at_point(Vector2(cell * 8)))
+			b.pressed.connect(func() -> void: canvas.look_at_point(Grid.centre(cell)))
 		_checks.add_child(b)
 
 
@@ -1838,7 +1852,7 @@ func _update_status() -> void:
 		var s := EditorLevel.screen_of(hover_cell)
 		parts.append("Cell %d, %d" % [hover_cell.x, hover_cell.y])
 		parts.append("screen %d, %d" % [s.x, s.y])
-		var room := EditorLevel.room_at(canvas.rooms(), Vector2(hover_cell * 8) + Vector2(4, 4))
+		var room := EditorLevel.room_at(canvas.rooms(), Grid.centre(hover_cell))
 		parts.append(String(room["name"]) if not room.is_empty() else "no room")
 	var tool_name := ""
 	for t in TOOLS:
@@ -1851,6 +1865,7 @@ func _update_status() -> void:
 	else:
 		parts.append(tool_name)
 	_status.text = "   |   ".join(parts)
+	_notice.visible = doc.level.converted_from_8px
 	_zoom_label.text = "%d%%" % roundi(canvas.zoom * 100.0)
 	var file := file_path.get_file() if file_path != "" else "(not saved)"
 	_file_label.text = "%s%s" % [file, "  *" if doc.dirty else ""]
@@ -1968,6 +1983,10 @@ func _write(path: String, then := Callable()) -> bool:
 		return false
 	file_path = path
 	doc.dirty = false
+	# Saved on the 16 px grid now; it's the level's own from here.
+	if doc.level.converted_from_8px:
+		doc.level.converted_from_8px = false
+		_run_checks()
 	_prefs.set_value("editor", "last_file", path)
 	_save_prefs()
 	toast("Saved " + path.get_file())
@@ -2256,7 +2275,7 @@ func _resize(side: String, amount: int, label: Label) -> void:
 		return
 	label.text = "%d x %d screens (max %d x %d)" % [doc.level.size.x, doc.level.size.y, EditorLevel.MAX_SCREENS.x, EditorLevel.MAX_SCREENS.y]
 	if side in ["left", "top"]:
-		canvas.pan_by(Vector2(-amount * EditorLevel.SCREEN.x * 8, 0) * canvas.zoom if side == "left" else Vector2(0, -amount * EditorLevel.SCREEN.y * 8) * canvas.zoom)
+		canvas.pan_by(Vector2(-amount * SCREEN_PX.x, 0) * canvas.zoom if side == "left" else Vector2(0, -amount * SCREEN_PX.y) * canvas.zoom)
 	canvas.rebuild()
 
 
@@ -2908,7 +2927,7 @@ func _restore_view() -> void:
 		var cam: Array = v["camera"]
 		canvas.look_at_point.call_deferred(Vector2(float(cam[0]), float(cam[1])))
 	else:
-		canvas.zoom = 2.0
+		canvas.zoom = LevelCanvas.DEFAULT_ZOOM
 		go_to_start.call_deferred()
 
 

@@ -78,6 +78,10 @@ Built Dec 2026; see [level-editor.md](level-editor.md).
 - [x] **One source of truth for the stages:** the five prototype stages are
       `levels/editor/*.json` now; their generators are retired, and
       `test_stages` fails on a stale export.
+- [x] **16 px tiles (Dec 2026):** the whole game and the editor moved from 8 px
+      to 16 px tiles (`src/core/grid.gd`). Level files are version 3; 8 px
+      files convert on opening. The five stages were converted and gone over
+      by hand; every stage test passes with real input.
 
 Things it doesn't do yet:
 
@@ -85,9 +89,16 @@ Things it doesn't do yet:
       taking a stage off a graph is still a hand edit of the `.tres`.
 - [ ] **Play in run from an exported build** works, but Export & add to route
       needs the Godot editor (res:// is read-only in a build).
-- [ ] **Imported quirks kept raw:** Weathervane's `max_health` in Rooftops and
-      the Transit maintenance gate's taller opening have no inspector field.
-      Worth deciding whether they become real settings.
+- [ ] **Imported quirks kept raw:** Weathervane's `max_health` in Rooftops has
+      no inspector field. Worth deciding whether it becomes a real setting.
+      (The Transit gate's odd opening went with the 16 px switch: it's a plain
+      two-tile gate now.)
+- [ ] **Check the 16 px stages in a playtest.** The tests prove every jump can
+      be made; whether they *feel* right is a play question. Floors and ledges
+      that sat on odd 8 px rows moved 8 px; Rooftops' boss ledges are now 48
+      and 64 px apart (were 56 and 56).
+- [ ] **`levels/editor/testlevel.json` is still on the 8 px grid.** It's left as
+      it was on purpose: open it, check it, and save to convert it.
 
 - [ ] **Copy and paste.** No area selection or moving several things at once;
       Ctrl+D duplicates one thing.

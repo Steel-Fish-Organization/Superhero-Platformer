@@ -22,8 +22,8 @@ extends RefCounted
 ##     result["level"]    # EditorLevel, or null
 ##     result["report"]   # Array[String]: what needed care, and what was left out
 
-const T := 8
-const SCREEN_PX := Vector2(432, 240)
+const T := Grid.T
+const SCREEN_PX := Vector2(Grid.SCREEN_PX)
 ## Root children the compiler makes for itself.
 const BUILT := ["Background", "Tiles", "Rooms", "PlayerSpawn", "Ladders", "Breakables", "RescueTracker", "Alert", "Backdrop"]
 ## Properties never worth keeping as raw overrides: set by the compiler, or
@@ -280,8 +280,8 @@ func _door_for(boss_obj: Dictionary, screen: Vector2i, door: Node2D, origin: Vec
 	var size: Vector2 = door.get(&"size")
 	var spec := [roundi(pos.x / T), roundi(pos.y / T), roundi(pos.y / T) + roundi(size.y / T) - 1]
 	boss_obj["_door_check"] = {"screen": screen, "spec": spec}
-	if not is_equal_approx(size.x, 2 * T):
-		report.append("The boss room's door isn't two tiles wide; it comes out two tiles wide.")
+	if not is_equal_approx(size.x, T):
+		report.append("The boss room's door isn't one tile wide; it comes out one tile wide.")
 	_raw_props_of(door, "res://src/level/shutter_door.tscn", ["size"], boss_obj["props"], "door_raw")
 
 
@@ -362,8 +362,8 @@ func _instance(node: Node, scene: String, paths: String) -> void:
 			var pos: Vector2 = (node as Node2D).position
 			var cell := Vector2i(floori(pos.x / T), floori(pos.y / T) + h - 1)
 			var props := {"height": h, "opens_from": int(node.get(&"opens_from"))}
-			if not is_equal_approx(size.x, 2 * T):
-				report.append("%s isn't two tiles wide; it comes out two tiles wide." % _path(node))
+			if not is_equal_approx(size.x, T):
+				report.append("%s isn't one tile wide; it comes out one tile wide." % _path(node))
 			var obj := _add("shutter", Vector2(cell.x * T + T * 0.5, (cell.y + 1) * T), props, node, ["size", "opens_from"], paths)
 			var off := pos - Vector2(cell.x * T, (cell.y - h + 1) * T)
 			if off != Vector2.ZERO:
@@ -453,13 +453,13 @@ func _finish_gates() -> void:
 					taken = panels
 					made = true
 		if not made:
-			# A gate of its own, one panel: three tiles high, moved to where it
+			# A gate of its own, one panel: two tiles high, moved to where it
 			# was, opening as it did.
 			var bottom := node.position.y + 11.0
 			var raw := []
-			if opening != Vector2(0, -3 * T):
+			if opening != Vector2(0, -2 * T):
 				raw.append("opening")
-			_gate_object(first, 3, Vector2(node.position.x, ceilf(bottom / T) * T), raw)
+			_gate_object(first, 2, Vector2(node.position.x, ceilf(bottom / T) * T), raw)
 		i += taken
 	level.objects = level.objects.filter(func(o: Dictionary) -> bool: return not o.is_empty())
 

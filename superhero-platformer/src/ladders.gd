@@ -14,14 +14,14 @@ extends Node2D
 ## Name of the bool custom data layer that marks a tile as climbable.
 @export var data_layer := "ladder"
 ## Width of the climb volume. Narrower than a tile so you have to line up.
-@export var climb_width := 6.0
+@export var climb_width := 8.0
 ## How far the volume sticks up above the top tile. This is what lets a player
 ## standing on the ladder top still press down to get back on.
 @export var top_margin := 6.0
 ## Turn off if your levels always have real floor at the top of every ladder.
 @export var add_top_platform := true
 ## Width of that ledge. A little wider than a tile so standing on it is comfy.
-@export var top_platform_width := 16.0
+@export var top_platform_width := 20.0
 
 const LADDER_LAYER := 16      # physics layer 5, "ladder"
 const WORLD_LAYER := 1        # physics layer 1, "world"

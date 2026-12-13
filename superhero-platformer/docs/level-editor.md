@@ -34,6 +34,37 @@ back for playtests and when you leave.
 mouse, Shift+wheel to pan sideways, arrows/WASD to pan, +/- to zoom, F to fit the
 whole level, Home or H to jump to the start.
 
+## 16 px tiles and older levels
+
+The grid is **16 × 16 px tiles**, the size of an NES metatile. A screen is
+432 × 240, so it's **27 × 15 tiles**. The hero is a tile and a half tall and a
+standing jump clears 4 tiles (see [the numbers](levels.md#numbers-the-levels-are-built-around)).
+The editor opens at **200%**: a tile is 32 screen pixels, easy to hit, and a
+screen fills about 864 × 480 of the window. Zoom runs from 12.5% to 300%.
+
+Levels made before the switch were on an 8 px grid (54 × 30 tiles a screen).
+They still open: the editor converts them as it reads them, each 2 × 2 block of
+old tiles becoming one tile.
+
+| | How it converts |
+| --- | --- |
+| Ground and walls | A block with two or more old wall tiles is wall, cracked if any were cracked, lit along the top if any were. Gaps and passages whose edges fell mid-block keep their width and move half a tile. |
+| Ladders, one-ways | kept, even one old tile wide; ladder tops are worked out again |
+| Hazards, water, currents | hazards fill their block (one that lands in a wall moves up onto it); water and currents need two old cells of four |
+| Things | go to the nearest tile for their anchor. Anything standing on the floor is put on the new floor; a hook or other free-hanging thing keeps its exact place as an `offset`. |
+| Counts in tiles | platform travel, gate and shutter heights, spring power and a boss door are halved, rounding so nothing gets shorter |
+| Rooms, size, view | unchanged: they're in screens and pixels |
+
+A converted level says so: a toast when it opens, a line in the status bar, and
+a warning in CHECKS, until you save it (saving writes the 16 px version). Look
+over the jumps (a floor or ledge may have moved 8 px up), ladders, doors and
+anything that stood on a ledge, and press Play. To convert a folder of files in
+one go:
+
+```bash
+godot --headless --path . --script tools/upgrade_editor_levels.gd
+```
+
 ## Tools
 
 | Key | Tool | What it does |
@@ -116,8 +147,8 @@ keep working.
 
 **Boss rooms:** placing a boss makes its screen a boss room: a room of its own
 (cut out of any room drawn over it), the boss fight, and a shutter in the
-screen's left doorway. Leave a 4–6 tile gap in the left edge with wall above it,
-for the shutter. A goal in that screen becomes the exit that appears when the
+screen's left doorway. Leave a 2–3 tile gap in the left edge with wall above it,
+for the shutter (one tile wide; three tiles high if the gap's open to the top). A goal in that screen becomes the exit that appears when the
 boss is beaten; with no goal, the exit appears in the middle of the room. One
 boss per screen.
 
@@ -263,15 +294,17 @@ the old layout and lose the editor's work, so they refuse to run without
 
 ## The level file
 
-JSON, version 2: one cell per line, so a big stage stays readable in a diff. A
-newer version than the editor knows is refused. Version 1 files still open:
-their room breaks and vertical shafts become drawn rooms, the same rooms as
-before, and the file is saved as version 2 the next time.
+JSON, version 3: one cell per line, so a big stage stays readable in a diff.
+Cells are 16 px tiles. A newer version than the editor knows is refused.
+Versions 1 and 2 (the 8 px grid) still open, converted as described in
+[16 px tiles and older levels](#16-px-tiles-and-older-levels); version 1's room
+breaks and vertical shafts become drawn rooms too. The file is saved as
+version 3 the next time.
 
 | Key | What |
 | --- | --- |
 | `name`, `id`, `theme`, `music` | `music` is a res:// path |
-| `size` | `[w, h]` in screens of 54×30 tiles; at most 24×12 |
+| `size` | `[w, h]` in screens of 27×15 tiles; at most 24×12 |
 | `tiles`, `background` | `{"x,y": [column, row]}` in the tileset (below) |
 | `hazards` | `{"x,y": "spikes"}`, or `{"look", "on", "off", "phase", "damage"}` |
 | `water`, `currents` | `["x,y"]`, `{"x,y": "right"}` |
@@ -299,10 +332,10 @@ before, and the file is saved as version 2 the next time.
 | Thorns | 4 damage, and knock you out of them |
 | Fire bar | a turning chain of fireballs, 4 damage; `length` in fireballs, `speed` in degrees/s |
 | Icicle / rubble | shakes when you pass under, falls, shatters, 4 damage, grows back after 3 s |
-| Ice floor | 0.375 s to get up to walking speed; slides about 3 tiles after you let go (about 12 from a run). Jumps aren't affected. |
-| Water | Mega Man underwater: gravity × 0.6, slower fall, a standing jump goes ~14 tiles instead of ~8. Splashes and bubbles. |
+| Ice floor | 0.375 s to get up to walking speed; slides about a tile and a half after you let go (about 6 from a run). Jumps aren't affected. |
+| Water | Mega Man underwater: gravity × 0.6, slower fall, a standing jump goes ~7 tiles instead of ~4. Splashes and bubbles. |
 | Current | pushes you while inside, in or out of water. You can always walk against it, slowly. |
-| Spring | throws you `power` tiles (12 by default), 25% higher with jump held. Top only. |
+| Spring | throws you `power` tiles (6 by default), 25% higher with jump held. Top only. |
 
 Hazards hurt civilians too, as spikes always have.
 
@@ -331,7 +364,11 @@ Hazards hurt civilians too, as spikes always have.
 | `tools/export_editor_levels.gd` | re-exports every editor level that's a stage (`LevelFiles.export_all()`) |
 | `src/editor/run_session.gd` | `EditorRun`: Play in run. Plays a copy of the route whose `StageGraph.scene_overrides` points this stage at the compiled level. |
 | `src/editor/validator.gd`, `level_files.gd`, `icons.gd`, `level_canvas.gd` | checks, file locations, drawing |
-| `tools/gen_theme_tiles.gd` | draws the theme tiles into `assets/greybox/tiles.png` (row 0, the greybox, is copied unchanged) |
+| `src/core/grid.gd` | `Grid`: the tile size (16) and the screen in tiles (27 × 15). Everything else reads them from here. |
+| `src/editor/migrate_8px.gd` | `EditorMigration`: an 8 px level file (version 1 or 2) → version 3 |
+| `tools/upgrade_editor_levels.gd` | converts 8 px level files on disk, in place |
+| `tools/convert_scene_16px.gd` | the same rules for a hand-made level scene with no generator (used once, on `levels/greyboxHooks.tscn`) |
+| `tools/gen_theme_tiles.gd` | paints all six rows of 16 px tiles into `assets/greybox/tiles.png` and writes the tileset |
 | `src/hazards/` | water and current zones, falling hazard, spring, fire bar |
 | `src/level/backdrop.gd` | the far backgrounds (`Backdrop.Scenery`) |
 | `levels/theme_gallery.tscn` | every theme, hazard and mechanic on one walk, from `tools/gen_theme_gallery.gd` |
@@ -345,7 +382,7 @@ An object placed in a cell sits on the floor below it (enemies, items, gizmos),
 hangs from the top of the cell (hooks, switches, icicles), or is centred on it
 (fire bar). Zones and hazard strips are rectangles from their top-left.
 
-Tests: `test_editor` (data, painting, undo, anchors, rooms drawn, split,
+Tests: `test_editor` (data, the 16 px grid and converting 8 px files, painting, undo, anchors, rooms drawn, split,
 joined, grown past the edge and read from version 1 files, the compiler, boss
 wiring, the route: placing a stage, its checks, the way a run arrives, writing
 the graph; a compiled level played to its goal with the save untouched,

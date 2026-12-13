@@ -39,8 +39,15 @@ They were first built by scripts (`tools/gen_foundry.gd`, `gen_rooftops.gd`,
 `gen_transit.gd`, `gen_undercity.gd`, `gen_power_plant.gd`, with helpers in
 `tools/level_builder.gd`), then imported into the editor. Those generators are
 retired: they'd overwrite the editor's work with the old layout, so they refuse
-to run without `-- --force`, and are kept as a record. The coordinates in the
-tables below are still the stages' tiles.
+to run without `-- --force`, and are kept as a record. They're on the old 8 px
+grid, so they're obsolete twice over.
+
+The stages moved to the **16 px grid** with the rest of the game: each JSON was
+converted (each 2 x 2 block of old tiles one new tile, see
+[level-editor.md](level-editor.md#16-px-tiles-and-older-levels)) and then gone
+over by hand so every jump, door, ladder and hook still works -- and the stage
+tests below prove it with real input. Tile counts in the tables below are 16 px
+tiles.
 
 Rooftops, Midnight Transit and Undercity are also the first branch of the full
 game's route (`stage_graph.tres`). `levels/greybox.tscn` is still the test level
@@ -50,17 +57,18 @@ most suites run on; it's on the full game's route, but not on the prototype's.
 
 | | |
 | --- | --- |
-| Screen | 54 × 30 tiles, 8 px each |
-| Standing jump | about 8 tiles up |
-| Walking jump | about 9–10 tiles across |
-| Running jump (Shift) | about 19 tiles across |
-| Slide | gets through a 2-tile-high gap |
-| Hook to hook | **10 tiles apart** with jump held; 5–8 with a quick tap |
-| Doorway | 4 tiles high at least: the hero is exactly 3 tall and won't fit a 3-tile gap |
+| Screen | 27 × 15 tiles, 16 px each (432 × 240) |
+| The hero | 12 × 24 px: a tile and a half tall |
+| Standing jump | about 4 tiles up (67 px); a 4-tile (64 px) step is the most it'll make |
+| Walking jump | about 5 tiles across |
+| Running jump (Shift) | about 9–10 tiles across |
+| Slide | gets through a 1-tile-high gap |
+| Hook to hook | **5 tiles apart** (80 px) with jump held; 2.5–4 with a quick tap |
+| Doorway | 2 tiles high at least: the hero is a tile and a half tall |
 
 The hook spacing was measured, not guessed. A held jump from one hook catches
-the next one at 10–11 tiles. A tapped jump catches one at 5–8. Holding is what
-players do by default, so the stages space hooks 10 apart.
+the next one at 80–88 px. A tapped jump catches one at 40–64. Holding is what
+players do by default, so the stages space hooks 5 tiles apart.
 
 ## Stage 1: Foundry District
 
@@ -78,8 +86,8 @@ giant wasp-like machine too.
 
 | Where | What it shows |
 | --- | --- |
-| A, screen 1 | **Rescue** Milo, who's in no danger. **Shoot** a walker. A step, then a 4-tile pit for a walking jump. A pillar with a hopper on it. |
-| A, screen 2 | The **slide** tunnel (two tiles high). A pit with two **hooks** over it. The letter G sits above the second hook: hang from it, then jump straight up. Then a checkpoint and a drone. |
+| A, screen 1 | **Rescue** Milo, who's in no danger. **Shoot** a walker. A step, then a 2-tile pit for a walking jump. A pillar with a hopper on it. |
+| A, screen 2 | The **slide** tunnel (one tile high). A pit with two **hooks** over it. The letter G sits above the second hook: hang from it, then jump straight up. Then a checkpoint and a drone. |
 | B | **Hang from ledges.** Pia is on a ledge too high to jump onto, so you jump into its underside, hang, and climb up (or step up from the lower ledge). A turret guards the **ladder**. |
 | C, left | Off the ladder, look back: a **cracked wall** with the Bomb canister and the Armor Lining upgrade behind it. A charged shot opens it. |
 | C, right | **Spikes** in a sunken pit, with one hook over it and the Charge Coil above that. Then a checkpoint, a walker and a flyer. Tess is on a 12-second clock. A checkpoint and a large health capsule at the boss door. |
@@ -102,10 +110,10 @@ outside of a tower, along a corridor to the boss.
 
 | Where | What happens |
 | --- | --- |
-| A, screen 1 | Rosa, in no danger. A walker. A 5-tile gap for a walking jump, then a hopper. A sign: **SHIFT + JUMP**. Every gap goes to the bottom, so a fall is fatal. |
-| A, screen 2 | A 15-tile gap only a **running jump** clears, then a checkpoint and a drone. A 22-tile gap crossed on two **hooks** under a billboard. Ivy is on the far roof, on a 14 s clock. Walk back off that roof's edge onto a balcony for the **Air Dash** cache, then jump back up. |
-| B, lower | A checkpoint and a walker. A **ladder** 10 tiles up to a landing. Theo is on a **fire-escape** grating above it, on a 16 s clock: jump into its underside, hang, climb on. |
-| B, upper | A **window-washer lift**, a vertical moving platform 18 tiles up the tower face. A turret and a flyer cover the ride. Jump left off the lift near the top for the letter **U** on the water tower's catwalk. |
+| A, screen 1 | Rosa, in no danger. A walker. A 2-tile gap for a walking jump, then a hopper. A sign: **SHIFT + JUMP**. Every gap goes to the bottom, so a fall is fatal. |
+| A, screen 2 | A 7-tile gap only a **running jump** clears, then a checkpoint and a drone. An 11-tile gap crossed on two **hooks** under a billboard. Ivy is on the far roof, on a 14 s clock. Walk back off that roof's edge onto a balcony for the **Air Dash** cache, then jump back up. |
+| B, lower | A checkpoint and a walker. A **ladder** 5 tiles up to a landing. Theo is on a **fire-escape** grating above it, on a 16 s clock: jump into its underside, hang, climb on. |
+| B, upper | A **window-washer lift**, a vertical moving platform 9 tiles up the tower face. A turret and a flyer cover the ride. Jump left off the lift near the top for the letter **U** on the water tower's catwalk. |
 | C | The **boss corridor**: a shutter in, a checkpoint, a large health capsule and a large weapon energy capsule. |
 | D | **WEATHERVANE.** Three high perches for it, two one-way ledges for you. Beat it and the exit appears. |
 
@@ -127,12 +135,12 @@ cut down to a single ride.
 
 | Where | What happens |
 | --- | --- |
-| A | Otis stands in the open. A walker. **Slide** under the fare gates, which hang to two tiles off the floor. A hopper. Then **climb down** the ladder. |
+| A | Otis stands in the open. A walker. **Slide** under the fare gates, which hang to one tile off the floor. A hopper. Then **climb down** the ladder. |
 | B, screen 1 | Partway down the ladder, a catwalk to the left is too high to reach from the floor. **Jump off the ladder** to reach it: the letter **A** and the Ricochet canister are up there. |
 | B, screen 2 | A hopper, then a **hook switch**: hang on it and the **maintenance gate** lifts. Marta is behind the gate. A walker, then a checkpoint at the platform's end. |
-| C | 38 tiles of **third rail** sunk in the track bed, which kills on touch. A running jump only covers 19, so ride the **work cart** over it. A drone shoots at you on the way. Lou is on the far side on an 18 s clock, which starts as you enter the tunnel. |
+| C | 19 tiles of **third rail** sunk in the track bed, which kills on touch. A running jump only covers 9 or 10, so ride the **work cart** over it. A drone shoots at you on the way. Lou is on the far side on an 18 s clock, which starts as you enter the tunnel. |
 | D | The **boss corridor**: a shutter in, a checkpoint, and large health and weapon energy capsules. |
-| E | **RAILRUNNER.** Two hooks hang 9 tiles up. Beat it and the exit appears. |
+| E | **RAILRUNNER.** Two hooks hang 4 and a half tiles up. Beat it and the exit appears. |
 
 Three people to save: Otis, Marta and Lou.
 
@@ -153,7 +161,7 @@ people left are in worse spots.
 | --- | --- |
 | A | Three **sludge pits** (sludge kills like spikes). Bram and the Bomb canister are on an island between two of them; a full walking jump overshoots it, so you let go partway. Then a hole in the floor: **drop down**. |
 | B, landing | A checkpoint where you land. Behind you is a **cracked wall**: a charged shot or a bomb opens it, and the letter **R** and a large health capsule are inside. |
-| B, on | A 10-tile **crawlway** you slide through. Then a sludge pool with an island in the middle, crossed on two **moving platforms**. Sola is on the island with an 18 s clock. |
+| B, on | A 5-tile **crawlway** you slide through. Then a sludge pool with an island in the middle, crossed on two **moving platforms**. Sola is on the island with an 18 s clock. |
 | C | The **ladder down** is the first thing you reach. Ivo is on a gantry over a sludge vat with a 14 s clock: up a second ladder, along the gantry and back. That's the detour. |
 | D | The ladder lands you among three enemies. Then the boss corridor: a shutter, a checkpoint, and large health and weapon energy capsules. |
 | E | **BROODMOTHER.** Beat it and the exit appears. |
@@ -178,7 +186,7 @@ boss corridor, then two shutters and the boss. Every path ends here.
 | A | Walk in. A **moving platform** carries you over a pit: its ends tuck over the ground, so there's never a gap to step into. The Second Wind cache is a jump up from its far end. Gus and the **Ricochet** canister are on a raised ledge. |
 | B | A **drop shaft**, two screens tall. Nell is in a nook under the ledge you walked out on. Fall straight down and you miss her; steer left as you drop and you land beside her. A running jump off the top reaches a far ledge with the Grapple Gloves. A checkpoint waits at the bottom. |
 | C | **The breaker room.** The way on is a powered gate. Jump into the **breaker** (a hook switch) and your weight throws it: the gate slides up and stays up. A hopper and a drone are in the way. |
-| D | A checkpoint, then two hooks over 20 tiles of spikes, too far for any jump. Kit is at the far end, on a clock. |
+| D | A checkpoint, then two hooks over 10 tiles of spikes, too far for any jump. Kit is at the far end, on a clock. |
 | E | The **boss corridor**: a shutter in, a checkpoint, and a large health and weapon energy capsule. |
 | F | **BULWARK.** Beat it and the exit appears. |
 
@@ -250,7 +258,7 @@ bring them closer to the others.
 
 To add a boss fight to a stage: put a `BossArena` at the top-left of a
 one-screen room, with the boss as a child. Optional children: `EntryDoor` (a
-ShutterDoor in the room's first two tile columns), `ExitDoor` (kept locked until
+ShutterDoor in the room's first tile column), `ExitDoor` (kept locked until
 the win, for a mid-boss room you walk on from) and `Exit` (a StageGoal kept hidden
 until the win). Every prototype stage uses `EntryDoor` and `Exit`. A boss isn't
 put back by the EnemyRespawner; the arena owns it.

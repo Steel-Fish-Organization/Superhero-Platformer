@@ -13,8 +13,8 @@ extends RefCounted
 ##     var root := LevelCompiler.new().compile(level)           # to play
 ##     LevelCompiler.new().export_scene(level, "res://levels/x.tscn")
 
-const T := 8
-const SCREEN := Vector2i(54, 30)
+const T := Grid.T
+const SCREEN := Grid.SCREEN
 const LEVEL_SCRIPT := "res://src/level/level.gd"
 
 ## Problems found while compiling, for the editor to show.
@@ -28,6 +28,8 @@ var _reserved := {}
 var _used := {}
 ## The name the next _spawn() gives its node, from the object being placed.
 var _name_next := ""
+## Every node the last _place() made (a gate's panels), for its raw settings.
+var _made: Array[Node] = []
 var _tiles: TileMapLayer
 var _level: EditorLevel
 
@@ -291,10 +293,13 @@ static func gate_panels(bottom: float, height: float) -> Array[float]:
 func _place_named(obj: Dictionary, parent: Node2D, playtest: bool, origin := Vector2.ZERO) -> Node:
 	var props: Dictionary = obj["props"]
 	_name_next = String(props.get("node_name", ""))
+	_made.clear()
 	var node := _place(obj, parent, playtest, origin)
 	_name_next = ""
-	if node:
-		apply_raw(node, props.get("raw", {}), warnings)
+	if node and not _made.has(node):
+		_made.push_front(node)
+	for made in _made:
+		apply_raw(made, props.get("raw", {}), warnings)
 	return node
 
 
@@ -392,12 +397,14 @@ func _place(obj: Dictionary, parent: Node2D, playtest: bool, offset := Vector2.Z
 					&"inverted": bool(p["inverted"]), &"starts_open": bool(p["starts_open"])})
 				if first == null:
 					first = panel
+				if panel:
+					_made.append(panel)
 			return first
 		"shutter":
 			var h := maxi(int(p["height"]), 2)
 			var top_left := Vector2(cell.x * T, (cell.y - h + 1) * T) - offset + _nudge(obj)
 			return _spawn(e["scene"], "Shutter", top_left, parent, {
-				&"size": Vector2(2 * T, h * T), &"opens_from": int(p["opens_from"])})
+				&"size": Vector2(T, h * T), &"opens_from": int(p["opens_from"])})
 		"ferris":
 			var channel := String(p["channel"])
 			var props := {&"cars": int(p["cars"]), &"radius": float(p["radius"]), &"seconds": float(p["seconds"]),
@@ -617,11 +624,11 @@ func _add_arena(screen: Vector2i, info: Dictionary, playtest: bool) -> void:
 		var shutter := (load("res://src/level/shutter_door.tscn") as PackedScene).instantiate() as Node2D
 		shutter.name = "EntryDoor"
 		shutter.position = Vector2(door["x"] * T, door["top"] * T) - origin
-		shutter.set(&"size", Vector2(2 * T, (door["bottom"] - door["top"] + 1) * T))
+		shutter.set(&"size", Vector2(T, (door["bottom"] - door["top"] + 1) * T))
 		arena.add_child(shutter)
 		apply_raw(shutter, boss_props.get("door_raw", {}), warnings)
 		if door.get("open_top", false):
-			warnings.append("The boss room's doorway at screen %d,%d has no wall above it; the shutter only covers 6 tiles." % [screen.x, screen.y])
+			warnings.append("The boss room's doorway at screen %d,%d has no wall above it; the shutter only covers 3 tiles." % [screen.x, screen.y])
 
 	var goals: Array = info["goals"]
 	var exit_pos: Vector2
@@ -643,7 +650,8 @@ func _add_arena(screen: Vector2i, info: Dictionary, playtest: bool) -> void:
 
 ## The gap in a boss screen's left edge: {"x", "top", "bottom"} in tiles, or {}.
 ## It's the lowest open run in the screen's first column that has a floor under
-## it. A run open to the top of the screen gets a 6-tile shutter.
+## it. A run open to the top of the screen (or taller than 6 tiles) gets a
+## 3-tile shutter: 48 px, two hero-heights.
 static func doorway(level: EditorLevel, screen: Vector2i) -> Dictionary:
 	var x := screen.x * SCREEN.x
 	var y0 := screen.y * SCREEN.y
@@ -659,8 +667,8 @@ static func doorway(level: EditorLevel, screen: Vector2i) -> Dictionary:
 		y -= 1
 	var top := y + 1
 	var open_top := y < y0
-	if open_top or bottom - top + 1 > 12:
-		top = bottom - 5
+	if open_top or bottom - top + 1 > 6:
+		top = bottom - 2
 	return {"x": x, "top": top, "bottom": bottom, "open_top": open_top}
 
 

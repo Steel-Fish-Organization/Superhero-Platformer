@@ -10,6 +10,8 @@ extends RefCounted
 
 static func check(level: EditorLevel) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if level.converted_from_8px:
+		out.append(_p("warning", "Converted from the old 8 px grid: check jumps, ladders, doors and anything that stood on a ledge, then save.", null))
 	var rooms := level.compute_rooms()
 	var starts := level.objects_of("start")
 	if starts.is_empty():

@@ -9,6 +9,10 @@ extends SceneTree
 ##
 ## Kept as the record of how the stage was first built.
 ##
+## OBSOLETE, 8 px era: its coordinates are on the old 8 px grid (54 x 30 tiles a
+## screen). The game is on 16 px tiles now (src/core/grid.gd) and LevelBuilder
+## with it, so even with --force this would build a broken, double-size stage.
+##
 ## Builds levels/foundry.tscn, the first stage: FOUNDRY DISTRICT.
 ##
 ##     godot --headless --path . --script tools/gen_foundry.gd

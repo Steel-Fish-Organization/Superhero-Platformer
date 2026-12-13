@@ -4,7 +4,7 @@ extends Area2D
 
 @export var damage := 4
 ## Breakable tiles within this of the centre go up with it. 0 leaves walls alone.
-@export var break_radius := 14.0
+@export var break_radius := 18.0
 @export var frames_per_second := 18.0
 ## Set by the projectile that spawned it, so an enemy bomb hurts the player.
 @export var hostile := false

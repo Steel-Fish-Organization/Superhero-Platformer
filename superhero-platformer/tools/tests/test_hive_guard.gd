@@ -6,7 +6,7 @@ extends RouteTest
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_hive_guard.gd
 
-const FC := 24
+const FC := 12
 
 var arena: BossArena
 var hud: Node
@@ -23,6 +23,7 @@ func build_segments() -> void:
 	segments.append(["walking in shuts the door and starts the intro", _intro])
 	segments.append(["the hero is held while its bar fills, then the fight starts", _fill])
 	segments.append(["it stings and dives, and stays in its room", _fights])
+	segments.append(["left off to one side by a dive, it flies back to its post", _strays])
 	segments.append(["shots hurt it; a slide only does a little", _damage])
 	segments.append(["it shrugs off hits while it's still flashing", _guard])
 	segments.append(["low on health, it gets meaner", _enrage])
@@ -44,7 +45,7 @@ func _dormant(_t: int) -> String:
 
 func _intro(t: int) -> String:
 	match t:
-		0: place(px(210, FC))
+		0: place(px(105, FC))
 		2: press(&"move_right")
 	if arena.state == BossArena.State.INTRO:
 		var door: ShutterDoor = arena.get_node(^"EntryDoor")
@@ -85,6 +86,28 @@ func _fights(t: int) -> String:
 	var dived: bool = s["seen"].has(boss.Action.DIVE)
 	var ok: bool = stung and dived and s["shots"] > 0 and s["out"] == 0
 	return "PASS" if ok else "FAIL: stung %s, dived %s, shots %d, frames outside %d" % [stung, dived, s["shots"], s["out"]]
+
+
+## The old bug: a dive at a hero jumping high on the right ended above its
+## patrol height, the climb stopped there, and patrolling from outside its band
+## flipped direction every frame -- pinned to the right wall for good. Both
+## ways in: patrolling from out there, and climbing from up there.
+func _strays(t: int) -> String:
+	var boss = arena.boss
+	player._invuln = 1.0
+	var out_right: Vector2 = boss.home + Vector2(boss.patrol_width + 60.0, -12.0)
+	if t == 0:
+		boss.position = out_right
+		boss._enter(boss.Action.PATROL, 99.0)
+	if t == 150:
+		if absf(boss.position.x - boss.home.x) > boss.patrol_width + 1.0:
+			return "FAIL: patrolling from outside its band, it stayed %.0f px out" % (boss.position.x - boss.home.x)
+		boss.position = out_right
+		boss._enter(boss.Action.CLIMB, boss.climb_time)
+	if t > 150 and boss.action != boss.Action.CLIMB:
+		var off: float = boss.position.distance_to(boss.home)
+		return "PASS" if off < 8.0 else "FAIL: the climb ended %.0f px from home" % off
+	return "FAIL: the climb never ended" if t > 600 else ""
 
 
 ## Enemy fire in the air. A boss's shots are added beside it, in its arena.

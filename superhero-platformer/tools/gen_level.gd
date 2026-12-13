@@ -8,7 +8,7 @@ extends SceneTree
 ## throwaway; once you start editing greybox.tscn in the Godot editor, stop
 ## running this or you'll lose those edits.
 ##
-## Five rooms on the screen grid (one screen = 54 x 30 tiles):
+## Five rooms on the screen grid (one screen = 27 x 15 tiles of 16 px):
 ##
 ##            col 2        col 3
 ##   row 0    [ C ladder ][ D gallery ]
@@ -18,9 +18,15 @@ extends SceneTree
 ##   B -> C   vertical transition, climbed on the long ladder
 ##   C -> D   horizontal transition
 ##   B -> E   horizontal transition (D's floor seals E off from above)
+##
+## Laid out on the 16 px grid with the things the mechanics tests lean on where
+## they always were in pixels: the floor at y 432, the one-way platforms with
+## their tops at 400 and 368, the mid-air ladder's top at 352, the slide
+## tunnel's 16 px opening. Rows and columns may be fractional for things placed
+## between cells (a target hovering half a tile up).
 
-const T := 8
-const SCREEN := Vector2i(54, 30)          # tiles per screen at 432x240
+const T := Grid.T
+const SCREEN := Grid.SCREEN               # tiles per screen at 432x240
 
 const SOLID := Vector2i(0, 0)
 const SOLID_TOP := Vector2i(1, 0)
@@ -29,12 +35,12 @@ const LADDER_TOP := Vector2i(3, 0)
 const ONEWAY := Vector2i(4, 0)
 const BG := Vector2i(5, 0)
 
-# row 1 rooms (A, B): floor near the bottom of the lower screen
-const LOW_FLOOR := 54
-const LOW_BOTTOM := 59
-# row 0 rooms (C, D): floor near the bottom of the upper screen
-const HIGH_FLOOR := 24
-const HIGH_BOTTOM := 29
+# row 1 rooms (A, B, E): floor near the bottom of the lower screen (y 432)
+const LOW_FLOOR := 27
+const LOW_BOTTOM := 29
+# row 0 rooms (C, D): floor near the bottom of the upper screen (y 192)
+const HIGH_FLOOR := 12
+const HIGH_BOTTOM := 14
 
 var level_root: Node2D
 var tiles: TileMapLayer
@@ -72,7 +78,7 @@ func _initialize() -> void:
 	_ladders_node()
 	_rooms_node()
 	_rescue_nodes()
-	_player_spawn(3, LOW_FLOOR)
+	_player_spawn(1, LOW_FLOOR)
 	_caches()
 	_canisters()
 
@@ -88,70 +94,70 @@ func _initialize() -> void:
 #           one-way platforms, and a ladder that ends in mid-air
 # ---------------------------------------------------------------------------
 func _room_a() -> void:
-	_bg_fill(0, 107, 39, LOW_BOTTOM)
-	_ground(0, 22, LOW_FLOOR, LOW_BOTTOM)
-	_ground(27, 107, LOW_FLOOR, LOW_BOTTOM)     # 4-tile gap at 23..26
+	_bg_fill(0, 53, 19, LOW_BOTTOM)
+	_ground(0, 11, LOW_FLOOR, LOW_BOTTOM)
+	_ground(14, 53, LOW_FLOOR, LOW_BOTTOM)      # 2-tile (32 px) gap at 12..13
 
-	# jump-height ruler: 2, 4, 6, 8, 10 tiles. Deliberately runs past what the
-	# jump can reach so it stays a measuring stick while you retune.
+	# jump-height ruler: 1, 2, 3, 4, 5 tiles (16 to 80 px). Deliberately runs
+	# past what the jump can reach so it stays a measuring stick while you retune.
 	for i in 5:
-		var height := 2 + i * 2
-		var px := 31 + i * 5
-		_slab(px, px + 1, LOW_FLOOR - height, LOW_FLOOR - 1)
+		var height := 1 + i
+		var px := 15 + i * 3
+		_slab(px, px, LOW_FLOOR - height, LOW_FLOOR - 1)
 
-	# slide tunnel: a 2-tile opening, so only a slide gets through
-	_slab(60, 68, LOW_FLOOR - 9, LOW_FLOOR - 3)
+	# slide tunnel: a 1-tile (16 px) opening, so only a slide gets through
+	_slab(30, 34, LOW_FLOOR - 4, LOW_FLOOR - 2)
 	# someone trapped inside it: slide in, crouch, and interact. The air dash
 	# cache sits on the tunnel roof above him.
-	_civilian(64, LOW_FLOOR, {
+	_civilian(32, LOW_FLOOR, {
 		&"display_name": "Dex",
 		&"danger_time": 5.0,
 	})
 
 	# one-way platforms
-	_oneway(74, 79, LOW_FLOOR - 4)
-	_oneway(82, 87, LOW_FLOOR - 8)
+	_oneway(37, 39, LOW_FLOOR - 2)
+	_oneway(41, 43, LOW_FLOOR - 4)
 
 	# a hook over the gap: grab it on the way up and jump off across
-	_hook(25, LOW_FLOOR - 6)
+	_hook(12, LOW_FLOOR - 3, 8.0)
 
 	# a ladder ending in mid-air -- the ledge at its top is generated, not tiled
-	_ladder_column(99, LOW_FLOOR - 10, LOW_FLOOR - 1)
+	_ladder_column(49, LOW_FLOOR - 5, LOW_FLOOR - 1)
 
 
 # ---------------------------------------------------------------------------
 # room B -- foot of the long ladder up to room C
 # ---------------------------------------------------------------------------
 func _room_b() -> void:
-	_bg_fill(108, 161, 39, LOW_BOTTOM)
-	_ground(108, 161, LOW_FLOOR, LOW_BOTTOM)
+	_bg_fill(54, 80, 19, LOW_BOTTOM)
+	_ground(54, 80, LOW_FLOOR, LOW_BOTTOM)
 	# runs from just above this floor all the way to room C's floor level
-	_ladder_column(130, HIGH_FLOOR, LOW_FLOOR - 1)
-	_target(120, LOW_FLOOR - 1)
-	_drone(145, LOW_FLOOR - 8)
-	_checkpoint(112, LOW_FLOOR)
+	_ladder_column(65, HIGH_FLOOR, LOW_FLOOR - 1)
+	_target(60, LOW_FLOOR - 0.5)
+	_drone(72, LOW_FLOOR - 4)
+	_checkpoint(56, LOW_FLOOR)
 
 
 # ---------------------------------------------------------------------------
 # room C -- top of the ladder. Its floor has a hole for the shaft.
 # ---------------------------------------------------------------------------
 func _room_c() -> void:
-	_bg_fill(108, 161, 9, HIGH_BOTTOM)
-	for x in range(108, 162):
-		if x >= 129 and x <= 131:
-			continue                            # 3-tile shaft around the ladder
+	_bg_fill(54, 80, 4, HIGH_BOTTOM)
+	for x in range(54, 81):
+		if x == 65:
+			continue                            # the shaft the ladder climbs
 		_column(x, HIGH_FLOOR, HIGH_BOTTOM)
-	_oneway(140, 145, HIGH_FLOOR - 5)
-	_oneway(150, 155, HIGH_FLOOR - 9)
+	_oneway(70, 72, HIGH_FLOOR - 3)
+	_oneway(75, 77, HIGH_FLOOR - 5)
 	# three hooks in a row, spaced to be jumped between. Over open floor, clear of
 	# the one-way platforms: standing on something always beats hanging, so a
 	# platform underneath would just catch you mid-swing.
 	for i in 3:
-		_hook(112 + i * 6, HIGH_FLOOR - 11)
-	_drone(145, HIGH_FLOOR - 12, 24.0)
-	_checkpoint(116, HIGH_FLOOR)
+		_hook(56 + i * 3, HIGH_FLOOR - 5.5)
+	_drone(72, HIGH_FLOOR - 6, 24.0)
+	_checkpoint(58, HIGH_FLOOR)
 	# the stage's named survivor, up on the high one-way platform.
-	_civilian(152, HIGH_FLOOR - 9, {
+	_civilian(76, HIGH_FLOOR - 5, {
 		&"display_name": "Ada",
 		&"danger_time": 5.0,
 	})
@@ -161,43 +167,43 @@ func _room_c() -> void:
 # room D -- shooting gallery
 # ---------------------------------------------------------------------------
 func _room_d() -> void:
-	_bg_fill(162, 215, 9, HIGH_BOTTOM)
-	_ground(162, 215, HIGH_FLOOR, HIGH_BOTTOM)
-	_target(175, HIGH_FLOOR - 1)
-	_target(185, HIGH_FLOOR - 1)
-	_target(185, HIGH_FLOOR - 3)
-	_target(195, HIGH_FLOOR - 1)
-	_target(195, HIGH_FLOOR - 3)
-	_target(195, HIGH_FLOOR - 5)
-	_drone(170, HIGH_FLOOR - 10)
-	_drone(205, HIGH_FLOOR - 14, 20.0)
+	_bg_fill(81, 107, 4, HIGH_BOTTOM)
+	_ground(81, 107, HIGH_FLOOR, HIGH_BOTTOM)
+	_target(87, HIGH_FLOOR - 0.5)
+	_target(92, HIGH_FLOOR - 0.5)
+	_target(92, HIGH_FLOOR - 1.5)
+	_target(97, HIGH_FLOOR - 0.5)
+	_target(97, HIGH_FLOOR - 1.5)
+	_target(97, HIGH_FLOOR - 2.5)
+	_drone(85, HIGH_FLOOR - 5)
+	_drone(102, HIGH_FLOOR - 7, 20.0)
 
 
 # ---------------------------------------------------------------------------
 # room E -- one of each enemy type, walled in on the right so they stay put
 # ---------------------------------------------------------------------------
 func _room_e() -> void:
-	_bg_fill(162, 215, 39, LOW_BOTTOM)
-	_ground(162, 215, LOW_FLOOR, LOW_BOTTOM)
-	_slab(215, 215, LOW_FLOOR - 14, LOW_FLOOR - 1)      # end wall
+	_bg_fill(81, 107, 19, LOW_BOTTOM)
+	_ground(81, 107, LOW_FLOOR, LOW_BOTTOM)
+	_slab(107, 107, LOW_FLOOR - 7, LOW_FLOOR - 1)      # end wall
 	# the way out, at the far end: touching it settles the run
-	_spawn("res://src/level/stage_goal.tscn", "StageGoal", 213, HIGH_FLOOR,
+	_spawn("res://src/level/stage_goal.tscn", "StageGoal", 106, HIGH_FLOOR,
 		{&"outro": "res://src/cutscenes/greybox_outro.tscn"})
-	_checkpoint(165, LOW_FLOOR)
+	_checkpoint(82, LOW_FLOOR)
 
-	_spawn("res://src/enemies/walker.tscn", "Walker", 176, LOW_FLOOR)
+	_spawn("res://src/enemies/walker.tscn", "Walker", 88, LOW_FLOOR)
 	# a raised block with a walker pacing its top, turning at the edges
-	_slab(184, 194, LOW_FLOOR - 4, LOW_FLOOR - 1)
-	_spawn("res://src/enemies/walker.tscn", "Walker", 189, LOW_FLOOR - 4)
-	_spawn("res://src/enemies/flyer.tscn", "Flyer", 181, LOW_FLOOR - 12)
+	_slab(92, 97, LOW_FLOOR - 2, LOW_FLOOR - 1)
+	_spawn("res://src/enemies/walker.tscn", "Walker", 94, LOW_FLOOR - 2)
+	_spawn("res://src/enemies/flyer.tscn", "Flyer", 90, LOW_FLOOR - 6)
 	# perches to hang from and shoot down at the enemies below
-	_hook(178, LOW_FLOOR - 9)
-	_hook(197, LOW_FLOOR - 9)
-	_spawn("res://src/enemies/hopper.tscn", "Hopper", 200, LOW_FLOOR)
-	_spawn("res://src/enemies/flyer.tscn", "Flyer", 199, LOW_FLOOR - 16, {&"pattern": 2})   # swoop
+	_hook(89, LOW_FLOOR - 4.5)
+	_hook(98, LOW_FLOOR - 4.5)
+	_spawn("res://src/enemies/hopper.tscn", "Hopper", 100, LOW_FLOOR)
+	_spawn("res://src/enemies/flyer.tscn", "Flyer", 99, LOW_FLOOR - 8, {&"pattern": 2})   # swoop
 	# a turret on a pedestal at the far end
-	_slab(206, 209, LOW_FLOOR - 3, LOW_FLOOR - 1)
-	_spawn("res://src/enemies/turret.tscn", "Turret", 207, LOW_FLOOR - 3, {&"x_offset": 4.0})
+	_slab(103, 104, LOW_FLOOR - 2, LOW_FLOOR - 1)
+	_spawn("res://src/enemies/turret.tscn", "Turret", 103, LOW_FLOOR - 2, {&"x_offset": 8.0})
 	# Juno lives in the hero/neutral population: arrive here on a dark run and
 	# she's already gone. See _populations().
 
@@ -269,7 +275,7 @@ func _room(holder: Node2D, name_str: String, cell: Vector2i, screens: Vector2i) 
 	holder.add_child(room)
 
 
-func _target(x: int, y: int) -> void:
+func _target(x: float, y: float) -> void:
 	target_count += 1
 	var node := (load("res://src/target.tscn") as PackedScene).instantiate()
 	node.name = "Target%d" % target_count
@@ -277,20 +283,21 @@ func _target(x: int, y: int) -> void:
 	level_root.add_child(node)
 
 
-func _drone(x: int, y: int, drift := 0.0) -> void:
+func _drone(x: float, y: float, drift := 0.0) -> void:
 	_spawn("res://src/enemies/drone.tscn", "Drone", x, y, {&"drift_speed": drift})
 
 
 var spawn_counts := {}
 
 
-## Instances `path` centred on tile column x, standing on row y. `props` are set
+## Instances `path` centred on tile column x, standing on row y (either may be
+## fractional, for half a tile). `props` are set
 ## on the node; the special key `x_offset` nudges it sideways in pixels.
 ## Everything spawned while this is set goes under that population group.
 var into: Node2D = null
 
 
-func _spawn(path: String, base_name: String, x: int, y: int, props := {}) -> Node2D:
+func _spawn(path: String, base_name: String, x: float, y: float, props := {}) -> Node2D:
 	spawn_counts[base_name] = spawn_counts.get(base_name, 0) + 1
 	var node := (load(path) as PackedScene).instantiate() as Node2D
 	node.name = "%s%d" % [base_name, spawn_counts[base_name]]
@@ -303,18 +310,19 @@ func _spawn(path: String, base_name: String, x: int, y: int, props := {}) -> Nod
 	return node
 
 
-func _checkpoint(x: int, y: int) -> void:
+func _checkpoint(x: float, y: float) -> void:
 	_spawn("res://src/checkpoint.tscn", "Checkpoint", x, y)
 
 
-## A hook to hang from, centred on tile column x at the top edge of row y.
-func _hook(x: int, y: int) -> void:
-	_spawn("res://src/hook.tscn", "Hook", x, y)
+## A hook to hang from, centred on tile column x at the top edge of row y,
+## nudged `x_offset` px sideways.
+func _hook(x: float, y: float, x_offset := 0.0) -> void:
+	_spawn("res://src/hook.tscn", "Hook", x, y, {&"x_offset": x_offset})
 
 
 ## Someone to rescue, standing on row y. `props` sets display_name, letter or
 ## danger_time -- see src/rescue/civilian.gd.
-func _civilian(x: int, y: int, props := {}) -> void:
+func _civilian(x: float, y: float, props := {}) -> void:
 	_spawn("res://src/rescue/civilian.tscn", "Civilian", x, y, props)
 
 
@@ -323,12 +331,12 @@ func _civilian(x: int, y: int, props := {}) -> void:
 func _populations() -> void:
 	# Arrive as a hero and there's someone else to find, up in the gallery.
 	into = _population("Pop_Hero", ["H"])
-	_civilian(178, HIGH_FLOOR, {&"display_name": "Wen", &"danger_time": 5.0})
+	_civilian(89, HIGH_FLOOR, {&"display_name": "Wen", &"danger_time": 5.0})
 
 	# Juno is here unless you arrived on a dark run, in which case the clock on
 	# her ran out before you did.
 	into = _population("Pop_HeroNeutral", ["H", "N"], true)
-	_civilian(210, LOW_FLOOR, {
+	_civilian(105, LOW_FLOOR, {
 		&"display_name": "Juno",
 		&"danger_time": 5.0,
 	})
@@ -336,10 +344,10 @@ func _populations() -> void:
 	# A dark arrival finds the place crawling: more between you and the exit,
 	# and the alert already at 1 (see alert.gd).
 	into = _population("Pop_Dark", ["D"])
-	_spawn("res://src/enemies/walker.tscn", "Walker", 170, LOW_FLOOR)
-	_spawn("res://src/enemies/walker.tscn", "Walker", 196, LOW_FLOOR)
-	_drone(186, LOW_FLOOR - 10, 24.0)
-	_spawn("res://src/enemies/turret.tscn", "Turret", 165, LOW_FLOOR)
+	_spawn("res://src/enemies/walker.tscn", "Walker", 85, LOW_FLOOR)
+	_spawn("res://src/enemies/walker.tscn", "Walker", 98, LOW_FLOOR)
+	_drone(93, LOW_FLOOR - 5, 24.0)
+	_spawn("res://src/enemies/turret.tscn", "Turret", 82, LOW_FLOOR)
 	into = null
 
 
@@ -388,12 +396,12 @@ func _caches() -> void:
 	level_root.add_child(holder)
 	var scene: PackedScene = load("res://src/items/upgrade_cache.tscn")
 	var placed := [
-		["CacheArmor", Vector2(204, 336), "field_medic", ""],      # over the pit, above the hook
-		["CacheLetterG", Vector2(416, 296), "", "G"],              # above the tallest ruler pillar
-		["CacheAirDash", Vector2(516, 360), "air_dash", ""],       # on the slide-tunnel roof
-		["CacheChargeCoil", Vector2(996, 72), "charge_coil", ""],  # over the last of room C's hooks
+		["CacheArmor", Vector2(208, 336), "field_medic", ""],      # over the pit, above the hook
+		["CacheLetterG", Vector2(440, 296), "", "G"],              # above the tallest ruler pillar
+		["CacheAirDash", Vector2(520, 368), "air_dash", ""],       # on the slide-tunnel roof
+		["CacheChargeCoil", Vector2(1000, 72), "charge_coil", ""], # over the last of room C's hooks
 		["CacheGrapple", Vector2(1660, 150), "hook_boost", ""],    # high in the gallery
-		["CacheDoubleJump", Vector2(1428, 316), "double_jump", ""],# above room E's first hook
+		["CacheDoubleJump", Vector2(1432, 316), "double_jump", ""],# above room E's first hook
 	]
 	for entry in placed:
 		var cache := scene.instantiate() as Node2D

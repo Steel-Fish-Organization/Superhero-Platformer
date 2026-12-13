@@ -6,7 +6,7 @@ extends Node2D
 ## for ever; it starts again from `start_angle` when the hero respawns.
 ##
 ## Anchor: centre. `position` is the centre of the pivot's cell,
-## (cx*8 + 4, cy*8 + 4). It isn't solid -- put a block behind it if you want one.
+## (cx*16 + 8, cy*16 + 8). It isn't solid -- put a block behind it if you want one.
 ##
 ## Properties: `length` (fireballs, counting the one on the pivot), `speed`
 ## (degrees a second; negative turns the other way), `damage` (0 kills),

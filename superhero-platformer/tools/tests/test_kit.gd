@@ -6,11 +6,13 @@ extends GameTest
 ##
 ##     godot --headless --fixed-fps 60 --path . --script tools/tests/test_kit.gd
 
-## md5 of the original greybox row (56x8 RGBA, clear pixels zeroed).
-const ROW0_MD5 := "d0fb5225c617c1d593e8c533c5fbd47c"
+## md5 of the greybox row as tools/gen_theme_tiles.gd draws it on the 16 px
+## grid (112x16 RGBA, clear pixels zeroed): it changes only on purpose.
+const ROW0_MD5 := "33f47e3a1604e5043d7f73c20078165b"
 const TILESET := "res://assets/greybox/tileset.tres"
-const FLOOR_Y := 192.0          # row 24
-const POOL_FLOOR_Y := 224.0     # row 28
+const T := Grid.T
+const FLOOR_Y := 192.0          # row 12
+const POOL_FLOOR_Y := 224.0     # row 14
 
 var state: Node
 var respawner: Node
@@ -94,8 +96,8 @@ func _tiles(_t: int) -> bool:
 	var tex: Texture2D = load("res://assets/greybox/tiles.png")
 	var img := tex.get_image()
 	img.convert(Image.FORMAT_RGBA8)
-	check("the tile sheet is 10 columns by 6 rows", img.get_size() == Vector2i(80, 48), str(img.get_size()))
-	var row0 := img.get_region(Rect2i(0, 0, 56, 8)).get_data()
+	check("the tile sheet is 10 columns by 6 rows of 16 px tiles", img.get_size() == Vector2i(10 * T, 6 * T), str(img.get_size()))
+	var row0 := img.get_region(Rect2i(0, 0, 7 * T, T)).get_data()
 	for i in range(0, row0.size(), 4):
 		if row0[i + 3] == 0:
 			row0[i] = 0
@@ -104,7 +106,7 @@ func _tiles(_t: int) -> bool:
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
 	ctx.update(row0)
-	check("row 0 (greybox) is pixel-identical", ctx.finish().hex_encode() == ROW0_MD5)
+	check("row 0 (greybox) is as the generator draws it", ctx.finish().hex_encode() == ROW0_MD5)
 
 	check("the tileset keeps its uid", ResourceLoader.get_resource_uid(TILESET) == ResourceUID.text_to_id("uid://ddjr33bltofk8"))
 	check("and so does its texture", ResourceLoader.get_resource_uid("res://assets/greybox/tiles.png") == ResourceUID.text_to_id("uid://g3wacbiotyqe"))
@@ -115,13 +117,14 @@ func _tiles(_t: int) -> bool:
 		and ts.get_custom_data_layer_name(1) == "breakable" and ts.get_custom_data_layer_name(2) == "surface"
 		and ts.get_custom_data_layer_type(2) == TYPE_INT)
 
-	# Row 0, as it always was.
+	# Row 0: the greybox's seven tiles.
 	var row0_ok := true
 	for col in 7:
-		row0_ok = row0_ok and _tile_matches(src, Vector2i(col, 0))
+		row0_ok = row0_ok and _tile_matches(src, Vector2i(col, 0)) and not img.get_region(Rect2i(col * T, 0, T, T)).is_invisible()
 	for col in range(7, 10):
 		row0_ok = row0_ok and not src.has_tile(Vector2i(col, 0))
-	check("row 0's tiles have their old collision and data", row0_ok)
+	check("row 0's tiles have their collision, data and art", row0_ok)
+	check("the tileset is on the 16 px grid", ts.tile_size == Vector2i(T, T) and src.texture_region_size == Vector2i(T, T))
 
 	# Rows 1..5: every tile, the same data per column, ice slippery.
 	var rows_ok := true
@@ -133,7 +136,7 @@ func _tiles(_t: int) -> bool:
 			if not src.has_tile(cell) or not _tile_matches(src, cell):
 				rows_ok = false
 				detail += " %s" % cell
-			var region := img.get_region(Rect2i(col * 8, row * 8, 8, 8))
+			var region := img.get_region(Rect2i(col * T, row * T, T, T))
 			if region.is_invisible():
 				art_ok = false
 				detail += " blank%s" % cell
@@ -158,12 +161,12 @@ func _tile_matches(src: TileSetAtlasSource, cell: Vector2i) -> bool:
 	var polys := data.get_collision_polygons_count(0)
 	match col:
 		0, 1, 6, 7:
-			if polys != 1 or data.get_collision_polygon_points(0, 0) != PackedVector2Array([Vector2(-4, -4), Vector2(4, -4), Vector2(4, 4), Vector2(-4, 4)]) \
+			if polys != 1 or data.get_collision_polygon_points(0, 0) != PackedVector2Array([Vector2(-8, -8), Vector2(8, -8), Vector2(8, 8), Vector2(-8, 8)]) \
 					or data.is_collision_polygon_one_way(0, 0):
 				return false
 		4:
 			if polys != 1 or not data.is_collision_polygon_one_way(0, 0) \
-					or data.get_collision_polygon_points(0, 0) != PackedVector2Array([Vector2(-4, -4), Vector2(4, -4), Vector2(4, 0), Vector2(-4, 0)]):
+					or data.get_collision_polygon_points(0, 0) != PackedVector2Array([Vector2(-8, -8), Vector2(8, -8), Vector2(8, -4), Vector2(-8, -4)]):
 				return false
 		_:
 			if polys != 0:
@@ -179,11 +182,11 @@ func _ladders(t: int) -> bool:
 	if t == 0:
 		var ladders := level.get_node("Ladders")
 		var found := []
-		for name in ["Ladder_31_15", "Ladder_80_14", "Ladder_149_18", "Ladder_211_13", "Ladder_263_18"]:
+		for name in ["Ladder_15_7", "Ladder_40_7", "Ladder_74_9", "Ladder_106_6", "Ladder_131_9"]:
 			if ladders.get_node_or_null(name) != null:
 				found.append(name)
 		check("every theme's ladder tiles become a ladder", found.size() == 5, str(found))
-		place(_px(31, 24))
+		place(_px(15, 12))
 		return false
 	if t == 2:
 		press(&"move_up")
@@ -198,8 +201,8 @@ func _ladders(t: int) -> bool:
 func _breakables(t: int) -> bool:
 	var tiles: TileMapLayer = level.get_node("Tiles")
 	if t == 0:
-		check("the city's cracked block is a breakable", tiles.get_cell_atlas_coords(Vector2i(44, 22)) == Vector2i(6, 1))
-		place(_px(39, 24))
+		check("the city's cracked block is a breakable", tiles.get_cell_atlas_coords(Vector2i(22, 11)) == Vector2i(6, 1))
+		place(_px(19, 12))
 		player.facing = 1
 		player.aim_dir = Vector2.RIGHT
 		return false
@@ -207,7 +210,7 @@ func _breakables(t: int) -> bool:
 		shoot_now()
 	if t == 40:
 		check("a shot breaks a themed breakable block",
-			tiles.get_cell_source_id(Vector2i(44, 22)) == -1 or tiles.get_cell_source_id(Vector2i(44, 23)) == -1)
+			tiles.get_cell_source_id(Vector2i(22, 11)) == -1)
 		return true
 	return false
 
@@ -220,7 +223,7 @@ func _carried(t: int) -> bool:
 		s["carrier"] = node("Carrier")
 		check("the gallery's walker carries a large health capsule",
 			s["carrier"] != null and s["carrier"].carries == Pickup.Kind.HEALTH_LARGE)
-		place(_px(5, 24))
+		place(_px(2, 12))
 		return false
 	if t == 3:
 		s["count"] = get_nodes_in_group(&"pickups").size()
@@ -236,9 +239,9 @@ func _carried(t: int) -> bool:
 	if t == 340:
 		check("it's still there after the usual 5 seconds", is_instance_valid(s["item"]) and s["item"].visible)
 		# away from the walker's spot, then back: it comes back
-		place(_px(240, 28))
+		place(_px(120, 14))
 	if t == 350:
-		place(_px(5, 24))
+		place(_px(2, 12))
 	if t == 356:
 		var back: Node = node("Carrier")
 		check("the walker comes back", back != null and back != s["carrier"] and not back._dead)
@@ -266,10 +269,10 @@ func _carried_special(t: int) -> bool:
 		var walker: Node2D = load("res://src/enemies/walker.tscn").instantiate()
 		walker.carries = Pickup.Kind.SPECIAL
 		walker.carries_special = load("res://src/weapons/bomb.tres")
-		walker.position = _px(12, 24)
+		walker.position = _px(6, 12)
 		level.add_child(walker)
 		s["walker"] = walker
-		place(_px(5, 24))
+		place(_px(2, 12))
 	if t == 3:
 		s["walker"].die()
 	if t == 6:
@@ -285,7 +288,7 @@ func _carried_special(t: int) -> bool:
 func _bosses(t: int) -> bool:
 	if t == 0:
 		var boss: Node2D = load("res://src/bosses/hive_guard.tscn").instantiate()
-		boss.position = _px(20, 24)
+		boss.position = _px(10, 12)
 		level.add_child(boss)
 		s["boss"] = boss
 		s["before"] = get_nodes_in_group(&"pickups").size()
@@ -316,7 +319,7 @@ func _hazard_looks(t: int) -> bool:
 		return true
 	if k == 0:
 		_clear_after_kill()
-		place(_px(6, 24))
+		place(_px(3, 12))
 		var hazard: Hazard = load("res://src/level/hazard.tscn").instantiate()
 		hazard.look = looks[i]
 		hazard.position = Vector2(24.0, 176.0)
@@ -346,7 +349,7 @@ func _hazard_looks(t: int) -> bool:
 func _ice(t: int) -> bool:
 	# Normal ground first: let go and you stop dead.
 	if t == 0:
-		place(_px(5, 24))
+		place(_px(2, 12))
 	if t == 2:
 		press(&"move_right")
 	if t == 32:
@@ -355,7 +358,7 @@ func _ice(t: int) -> bool:
 	if t == 40:
 		s["dry_slide"] = player.global_position.x - s["let_go"]
 		check("on plain ground, letting go stops you at once", s["dry_slide"] < 1.0, "%.1f px" % s["dry_slide"])
-		place(_px(171, 24))
+		place(_px(85, 12))
 	if t == 42:
 		check("an ice floor reads as slippery", player.floor_surface == 1, "surface=%d" % player.floor_surface)
 		press(&"move_right")
@@ -386,7 +389,7 @@ func _jump_peak(t: int, start: int) -> float:
 
 func _water(t: int) -> bool:
 	if t == 0:
-		place(_px(5, 24))
+		place(_px(2, 12))
 	if t >= 2 and t <= 60:
 		_jump_peak(t, 2)
 	if t == 60:
@@ -397,7 +400,7 @@ func _water(t: int) -> bool:
 		zone.size = Vector2(160.0, FLOOR_Y)
 		level.add_child(zone)
 		s["zone"] = zone
-		place(_px(5, 24))
+		place(_px(2, 12))
 	if t == 64:
 		check("a water zone placed by code puts the hero in water", player.in_water)
 	if t >= 66 and t <= 160:
@@ -412,7 +415,7 @@ func _water(t: int) -> bool:
 			and player.velocity.y <= player.water_max_fall + 0.01 and player.velocity.y < player.max_fall,
 			"vy=%.1f" % player.velocity.y)
 	if t == 250:
-		place(_px(5, 24))
+		place(_px(2, 12))
 		press(&"move_right")
 	if t == 260:
 		check("walking speed is the same", is_equal_approx(player.velocity.x, player.run_speed), "vx=%.1f" % player.velocity.x)
@@ -426,7 +429,7 @@ func _water(t: int) -> bool:
 
 func _pool(t: int) -> bool:
 	if t == 0:
-		place(_px(222, 15))
+		place(_px(110, 7))
 		s["splash"] = false
 	if not s["splash"]:
 		for child in level.get_children():
@@ -441,7 +444,7 @@ func _pool(t: int) -> bool:
 
 func _current(t: int) -> bool:
 	if t == 0:
-		place(_px(256, 28))
+		place(_px(128, 14))
 	if t == 3:
 		s["x"] = player.global_position.x
 	if t == 33:
@@ -464,7 +467,7 @@ func _strong_current(t: int) -> bool:
 		zone.push = Vector2(200.0, 0.0)
 		level.add_child(zone)
 		s["zone"] = zone
-		place(_px(14, 24))
+		place(_px(7, 12))
 		press(&"move_left")
 	if t == 3:
 		s["x"] = player.global_position.x
@@ -509,8 +512,8 @@ func _spring(t: int) -> bool:
 			check("a spring throws the hero", false, "never bounced")
 			return true
 		return false
-	var want: float = node("Spring").power * 8.0
-	check("a spring throws the hero about `power` tiles", absf(rise - want) <= 8.0, "%.1f px, power %.1f tiles" % [rise, want / 8.0])
+	var want: float = node("Spring").power * T
+	check("a spring throws the hero about `power` tiles", absf(rise - want) <= 8.0, "%.1f px, power %.1f tiles" % [rise, want / T])
 	s["plain"] = rise
 	return true
 
@@ -522,7 +525,7 @@ func _spring_held(t: int) -> bool:
 			check("holding jump on a spring", false, "never bounced")
 			return true
 		return false
-	var want: float = node("Spring").power * 8.0
+	var want: float = node("Spring").power * T
 	check("holding jump goes higher", rise > want + 8.0, "%.1f px" % rise)
 	return true
 
@@ -530,7 +533,7 @@ func _spring_held(t: int) -> bool:
 func _icicle(t: int) -> bool:
 	var ice: Node2D = node("Icicle1")
 	if t == 0:
-		place(ice.global_position + Vector2(0.0, 72.0))
+		place(Vector2(ice.global_position.x, FLOOR_Y))
 		s["hp"] = player.health
 		s["shook"] = false
 		s["fell"] = false
@@ -549,7 +552,7 @@ func _icicle(t: int) -> bool:
 		check("it stays gone a while", ice.state == FallingHazard.State.GONE)
 	if t == 60 + int((ice.respawn_time + FallingHazard.GROW_TIME) * 60.0) + 10:
 		check("then grows back", ice.state == FallingHazard.State.HANGING and ice.visible)
-		player.global_position = ice.global_position + Vector2(0.0, 72.0)
+		player.global_position = Vector2(ice.global_position.x, FLOOR_Y)
 		s["t"] = t
 	if s.has("t") and t == s["t"] + 50:
 		check("and falls again", ice.state != FallingHazard.State.HANGING)

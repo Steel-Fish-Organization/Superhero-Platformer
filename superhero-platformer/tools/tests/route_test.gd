@@ -15,6 +15,8 @@ var state: Node
 
 var _seg := 0
 var _t := 0
+## Frames left parking a hero who finished a segment hanging (see step()).
+var _settle := 0
 
 
 func setup() -> void:
@@ -36,12 +38,24 @@ func build_segments() -> void:
 func step(_f: int) -> bool:
 	if _seg >= segments.size():
 		return true
+	if _settle > 0:
+		_settle -= 1
+		return false
 	# A death last segment is over. (A hero held still -- by a boss intro, by
 	# the exit -- stays held: segments that care deal with it.)
 	if _t == 0:
 		if player.dying:
 			player.respawn()
 		state.lives = 9
+		# A hero left hanging by the last segment is parked well away for two
+		# physics steps first, with grabbing held off, so the hook probe's
+		# overlaps catch up: teleported straight into this segment, last frame's
+		# overlap would hang them back on the old hook.
+		if player.hanging:
+			place(Vector2(-4000.0, -4000.0))
+			player._regrab = 0.1
+			_settle = 2
+			return false
 	var result: String = segments[_seg][1].call(_t)
 	# A teleport leaves last frame's floor contact behind; don't count it as
 	# having been in the air.
@@ -63,11 +77,11 @@ func px(x: float, y: float) -> Vector2:
 
 
 func tile_of(point: Vector2) -> Vector2:
-	return (point / 8.0).floor()
+	return (point / float(Grid.T)).floor()
 
 
 func where() -> String:
-	var t := player.global_position / 8.0
+	var t := player.global_position / float(Grid.T)
 	return "at tile %.1f,%.1f%s%s" % [t.x - 0.5, t.y, " hanging" if player.hanging else "",
 		" dead" if player.dying else ""]
 
@@ -105,8 +119,9 @@ func hook_chain(t: int, from: Vector2, dir: StringName, land_x: float, land_y: f
 	if not player.is_on_floor():
 		s["air"] = true
 	if s.has("air") and landed():
-		var ok: bool = (player.global_position.x >= land_x * 8.0 if dir == &"move_right" else player.global_position.x <= land_x * 8.0 + 8.0) \
-			and player.global_position.y <= land_y * 8.0 + 1.0 and s["hooks"].size() >= hooks_needed
+		var tile := float(Grid.T)
+		var ok: bool = (player.global_position.x >= land_x * tile if dir == &"move_right" else player.global_position.x <= land_x * tile + tile) \
+			and player.global_position.y <= land_y * tile + 1.0 and s["hooks"].size() >= hooks_needed
 		return "PASS" if ok else "FAIL: landed %s via %s" % [where(), str(s["hooks"])]
 	if t > 600:
 		return "FAIL: timed out " + where()
