@@ -5,7 +5,8 @@ extends Enemy
 @export_group("Movement")
 @export var bob_height := 8.0
 @export var bob_speed := 2.0
-## Left/right drift. 0 hovers in place; it turns around at walls.
+## Left/right drift. 0 hovers in place; it turns back before walls and the
+## edges of its room.
 @export var drift_speed := 0.0
 
 @export_group("Shooting")
@@ -24,6 +25,9 @@ var _phase := 0.0
 var _fire_timer := 0.0
 var _attacking := false
 var _shot_pending := false
+## Which way it drifts, apart from which way it faces: a drone drifting away
+## from the hero still faces them to shoot.
+var _drift_dir := 1.0
 
 ## Where shots leave from -- the stinger. Mirrors with the sprite.
 @onready var _proj_source: Node2D = get_node_or_null(^"ProjSource")
@@ -37,6 +41,14 @@ func _on_spawn() -> void:
 	_fire_timer = fire_interval * randf_range(0.3, 1.0)
 
 
+func _on_wake() -> void:
+	_drift_dir = float(facing)
+
+
+func _on_room_edge(side: int) -> void:
+	_drift_dir = -float(side)
+
+
 func _on_leave_screen() -> void:
 	_attacking = false
 	_shot_pending = false
@@ -48,12 +60,14 @@ func _behaviour(delta: float) -> void:
 	_phase += delta * bob_speed
 	_fire_timer -= delta
 
-	if drift_speed != 0.0 and is_on_wall():
-		facing = -facing
+	if drift_speed != 0.0 and blocked_ahead(_drift_dir, 3.0):
+		_drift_dir = -_drift_dir
 	if aim_at_player:
 		face_player()
+	else:
+		facing = 1 if _drift_dir > 0.0 else -1
 
-	velocity.x = drift_speed * facing
+	velocity.x = drift_speed * _drift_dir
 	# Bob around the height it started at.
 	var want_y := _origin.y + sin(_phase) * bob_height
 	velocity.y = (want_y - global_position.y) * 6.0

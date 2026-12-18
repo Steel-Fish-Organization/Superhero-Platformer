@@ -105,6 +105,15 @@ the level's tiles to the new theme; a tile you picked from another theme stays a
 it is, so themes can be mixed. The theme also picks the far background drawn
 behind the level in play (the editor shows a flat colour instead).
 
+**Enemies keep to their room:** an enemy stays in the room it's placed in and
+turns back at the room's edges, wall or no wall. Walkers and drifting flyers and
+drones turn before walls. Walkers turn at ledges, or with "chase" on, wait at the
+edge. Hoppers only make hops they can land safely, shortening the hop or
+hopping on the spot if not. Swoopers only dive when nothing blocks their line to
+you, and fly home the way they came. A walker set not to stop at ledges that
+walks off into a pit is out of play; it comes back like a killed one. Bosses
+aren't affected; their arena holds them.
+
 **Items into enemies:** pick an item and click an enemy. It carries the item, and
 drops it when it dies: always, not by chance, and the item doesn't blink away.
 Click again to swap it; clear it in the inspector. It drops once per visit, so a

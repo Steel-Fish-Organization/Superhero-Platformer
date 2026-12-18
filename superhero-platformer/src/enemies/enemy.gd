@@ -34,6 +34,12 @@ const PLAYER_CENTRE := Vector2(0, -12)
 @export var sprite_faces_right := true
 ## Freeze while off screen. Turn off for something that should keep going.
 @export var only_active_on_screen := true
+## Keep to the room it starts in (the camera's Mega Man rooms): it turns back
+## at the room's edges instead of wandering or flying into the next room, and
+## a walking enemy that drops out of the bottom of its room (a pit) is gone --
+## it comes back the usual way, once its spot has been off screen. Bosses
+## ignore this; their arena handles them.
+@export var stay_in_room := true
 
 @export_group("Death")
 @export var death_effect: PackedScene = preload("res://src/fx/explosion.tscn")
@@ -63,6 +69,12 @@ var _on_screen := false
 var _hurt_playing := false
 var _wanted_anim := &""
 var _wanted_speed := 1.0
+## The room it keeps to, in world space; empty when it has none (no rooms in
+## the level, or a boss). Found when it first wakes, i.e. where it was placed.
+var _room := Rect2()
+## Our collision box, relative to our position. Cached on first use.
+var _body := Rect2()
+var _body_known := false
 
 @onready var sprite: Sprite2D = get_node_or_null(^"Sprite")
 @onready var animated_sprite: AnimatedSprite2D = get_node_or_null(^"AnimatedSprite")
@@ -96,6 +108,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if not _woken:
 		_woken = true
+		_room = _find_room()
 		if face_player_on_spawn:
 			face_player()
 		_on_wake()
@@ -104,6 +117,8 @@ func _physics_process(delta: float) -> void:
 		velocity.y = minf(velocity.y + GRAVITY * delta, MAX_FALL)
 	_behaviour(delta)
 	move_and_slide()
+	if not _hold_to_room():
+		return
 
 	if flip_sprite:
 		var flip := is_flipped()
@@ -132,6 +147,96 @@ func _on_wake() -> void:
 ## left mid-attack when the player comes back.
 func _on_leave_screen() -> void:
 	pass
+
+
+## Called when the room's left (side -1) or right (side 1) edge has just
+## stopped us. By default we turn back; override for more (a swoop gives up).
+func _on_room_edge(side: int) -> void:
+	facing = -side
+
+
+# ---------------------------------------------------------------------------
+# staying in the room
+# ---------------------------------------------------------------------------
+func has_room() -> bool:
+	return _room.has_area()
+
+
+## The room we were placed in, or an empty rect.
+func _find_room() -> Rect2:
+	if not stay_in_room or is_in_group(&"boss"):
+		return Rect2()
+	for room in get_tree().get_nodes_in_group(&"rooms"):
+		if room is Node2D and room.has_method(&"rect"):
+			var rect: Rect2 = room.call(&"rect")
+			if rect.has_point(global_position):
+				return rect
+	return Rect2()
+
+
+## Our collision box relative to our position: the first CollisionShape2D.
+func body_rect() -> Rect2:
+	if not _body_known:
+		_body_known = true
+		_body = Rect2(-4.0, -8.0, 8.0, 8.0)
+		for child in get_children():
+			if child is CollisionShape2D and (child as CollisionShape2D).shape:
+				var shape := child as CollisionShape2D
+				_body = shape.shape.get_rect()
+				_body.position += shape.position
+				break
+	return _body
+
+
+## After moving: back inside the room if we went past a side or the top, or
+## (flying) the bottom. Returns false when we fell out of the room's bottom
+## and are gone.
+func _hold_to_room() -> bool:
+	if not has_room():
+		return true
+	var body := body_rect()
+	var p := global_position
+	if use_gravity and p.y + body.position.y > _room.end.y:
+		_fell_out()
+		return false
+	var side := 0
+	if p.x + body.position.x < _room.position.x:
+		p.x = _room.position.x - body.position.x
+		side = -1
+	elif p.x + body.end.x > _room.end.x:
+		p.x = _room.end.x - body.end.x
+		side = 1
+	if p.y + body.position.y < _room.position.y:
+		p.y = _room.position.y - body.position.y
+		velocity.y = maxf(velocity.y, 0.0)
+	elif not use_gravity and p.y + body.end.y > _room.end.y:
+		p.y = _room.end.y - body.end.y
+		velocity.y = minf(velocity.y, 0.0)
+	global_position = p
+	if side != 0:
+		if signf(velocity.x) == side:
+			velocity.x = 0.0
+		_on_room_edge(side)
+	return true
+
+
+## Dropped out of the bottom of the room: into a pit, out of play. No death,
+## no drop -- the respawner brings it back like a killed one, carried item
+## and all.
+func _fell_out() -> void:
+	_dead = true
+	queue_free()
+
+
+## How far we can go along `dir` (-1 or 1) before our side meets the room's
+## edge. INF without a room.
+func room_left_ahead(dir: float) -> float:
+	if not has_room():
+		return INF
+	var body := body_rect()
+	if dir > 0.0:
+		return _room.end.x - (global_position.x + body.end.x)
+	return (global_position.x + body.position.x) - _room.position.x
 
 
 # ---------------------------------------------------------------------------
@@ -318,9 +423,32 @@ func face_player() -> void:
 
 
 ## True when there is no floor just ahead -- used to turn around at ledges.
-func at_ledge(probe_ahead := 8.0, probe_down := 12.0) -> bool:
-	var from := global_position + Vector2(probe_ahead * facing, -2.0)
+func at_ledge(probe_ahead := 8.0, probe_down := 12.0, dir := 0.0) -> bool:
+	var d := dir if dir != 0.0 else float(facing)
+	var from := global_position + Vector2(probe_ahead * d, -2.0)
 	var query := PhysicsRayQueryParameters2D.create(from, from + Vector2(0.0, probe_down))
+	query.collision_mask = WORLD_LAYER
+	query.hit_from_inside = true
+	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
+
+
+## True when moving `distance` px along `dir` (-1 or 1) would hit a wall or
+## the edge of our room. Tested with our real collision shape, lifted off the
+## floor a pixel so the floor itself doesn't count.
+func blocked_ahead(dir: float, distance := 4.0) -> bool:
+	if room_left_ahead(dir) < distance:
+		return true
+	var from := global_transform
+	if is_on_floor() or use_gravity:
+		from = from.translated(Vector2(0.0, -1.0))
+	return test_move(from, Vector2(dir * distance, 0.0))
+
+
+## True when nothing solid stands between us (from `from`) and the hero.
+func can_see_player(from := global_position) -> bool:
+	if player == null or not is_instance_valid(player):
+		return false
+	var query := PhysicsRayQueryParameters2D.create(from, player.global_position + PLAYER_CENTRE)
 	query.collision_mask = WORLD_LAYER
 	return get_world_2d().direct_space_state.intersect_ray(query).is_empty()
 

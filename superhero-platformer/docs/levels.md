@@ -282,7 +282,7 @@ the three second stages share. Only one of them is played in a run.
 | Suite | Covers |
 | --- | --- |
 | `test_foundry` | the Foundry played piece by piece with real input: every jump, the tunnel, both hook pits, the ledge, the ladder, the cracked wall, the boss door |
-| `test_hive_guard` | the Foundry's fight: the intro and hold, the bar, stings and dives, staying in the room, the slide cap, the hit flash, enraging, the win revealing the exit |
+| `test_hive_guard` | the Foundry's fight: the intro and hold, the bar, stings and dives, staying in the room, getting back to its post after a dive, the slide cap, the hit flash, enraging, the win revealing the exit |
 | `test_rooftops` | the Rooftops with real input (each gap, the fatal fall, hooks, balcony, ladder, fire escape, lift, water tower, every civilian and cache), then Weathervane: each attack after its tell, aimed bolts, strike warning time, enraging and the double strike, a death resetting the fight and clearing its fire, a balance bot, the exit |
 | `test_transit` | Midnight Transit with real input (fare gates, the ladder jump to the catwalk, the gate and its switch, the cart ride, Lou's clock, the rail killing you), then Railrunner: both attacks, the hook and a jump each dodging a charge, the plough, enraging, a death clearing its sparks, a balance bot, the exit |
 | `test_undercity` | the Undercity with real input (the pits, Bram's island, the drop, the cracked wall and R, the crawlway, the platforms and Sola's clock, Ivo's detour), then Broodmother: where the globs land, the brood capped and cleared, enraging, a death resetting the fight, a balance bot, the exit |

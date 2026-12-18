@@ -477,7 +477,8 @@ godot --headless --fixed-fps 60 --path . --script tools/tests/test_hanging.gd
 | `test_loop` | lives, respawns, specials and ammo, drops, the pause menu, hazards |
 | `test_shell` | the prototype's route, which ending a run earns, CONTINUE, the title screen |
 | `test_foundry` | the first stage played piece by piece: every jump, hook, ledge and wall |
-| `test_hive_guard` | the Foundry's boss, from the shutter to the win |
+| `test_hive_guard` | the Foundry's boss, from the shutter to the win, and that a dive never strands it at a wall |
+| `test_enemy_ai` | enemies keep to their rooms, turn before walls, never hop or walk into pits, and swoop only with a clear line |
 | `test_rooftops` | the hero-path second stage and its boss, Weathervane |
 | `test_transit` | the neutral-path second stage and its boss, Railrunner |
 | `test_undercity` | the dark-path second stage and its boss, Broodmother |
