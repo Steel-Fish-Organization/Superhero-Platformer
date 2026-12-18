@@ -1,3 +1,4 @@
+class_name Drone
 extends Enemy
 ## Flying gunner. Hovers on the spot (or drifts), bobs up and down, and shoots
 ## at the player when they're close enough.

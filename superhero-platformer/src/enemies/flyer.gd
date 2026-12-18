@@ -1,3 +1,4 @@
+class_name Flyer
 extends Enemy
 ## Airborne enemy with three selectable patterns, covering most of the flying
 ## foes in MM5/MM6 and the bat/wasp types in MMX. Doesn't shoot -- it's the body
