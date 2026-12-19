@@ -361,6 +361,7 @@ collision_layer = 64
 collision_mask = 2
 monitorable = false
 script = ExtResource("1_civ")
+flee_speed = 0.0
 
 [node name="Shape" type="CollisionShape2D" parent="."]
 position = Vector2(0, -11)
